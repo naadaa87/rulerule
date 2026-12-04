@@ -118,7 +118,7 @@
     if (o.gone) return '<span class="who who-gone">탈퇴한 회원</span>';
     if (o.sys) return '<span class="who who-sys">' + esc(o.nick) + ' <span class="tag tag-coral">운영</span></span>';
     var info = G.level(o.xp || 0), b = o.fb && G.BY[o.fb] ? G.badge(G.BY[o.fb], 18) : '';
-    return '<a class="who" href="/community/user/?n=' + encodeURIComponent(o.nick) + '" title="Lv.' + info.lv + ' ' + esc(info.name) + (o.fb && G.BY[o.fb] ? ' · ' + esc(G.BY[o.fb].name) : '') + '">' + lvChip(o.xp) + b + '<span class="who-n">' + esc(o.nick) + '</span></a>';
+    return '<a class="who" href="/community/user/?n=' + encodeURIComponent(o.nick) + '" title="Lv.' + info.lv + ' ' + esc(info.name) + (o.fb && G.BY[o.fb] ? ' · ' + esc(G.BY[o.fb].name) : '') + '">' + lvChip(o.xp) + b + '<span class="who-n">' + esc(o.nick) + '</span>' + (o.staff ? '<span class="tag tag-staff">운영진</span>' : '') + '</a>';
   }
   function stars(n, size) {
     var h = '<span class="stars" role="img" aria-label="별 5개 중 ' + (Math.round(n * 10) / 10) + '개"' + (size ? ' style="font-size:' + size + 'px"' : '') + '>';
@@ -374,7 +374,7 @@
       if (!sec) return;
       api('posts?game=' + slug).then(function (j) {
         if (!j.ok || !j.posts.length) return;
-        var CATS = { free: '자유', qna: '규칙 질문', review: '게임 후기', recommend: '추천해 주세요', poll: '투표', notice: '공지' };
+        var CATS = { free: '자유', qna: '규칙 질문', review: '게임 후기', tip: '공략·꿀팁', meetup: '모임 후기', recommend: '추천해 주세요', poll: '투표', notice: '공지' };
         ul.innerHTML = j.posts.slice(0, 4).map(function (p) {
           return '<li><a class="prow" href="/community/post/?id=' + p.id + '"><span class="badge badge-cat">' + (CATS[p.cat] || '') + '</span><span class="prow-t">' + esc(p.title) + (p.comments ? ' <span class="prow-c">[' + p.comments + ']</span>' : '') + (p.adopted ? ' <span class="adopt-tag">해결</span>' : '') + '</span><span class="prow-meta">' + esc(p.gone ? '탈퇴한 회원' : p.nick) + ' · ' + ago(p.created_at) + '</span></a></li>';
         }).join('');
@@ -602,26 +602,53 @@
   if (cmRoot && cmRoot.dataset.cm === 'rank') rankPage();
   if (cmRoot && cmRoot.dataset.cm === 'user') userPage();
 
-  function rankList(list, unit, empty) {
-    return list.length ? '<ol class="rank-list">' + list.map(function (x, i) { return '<li><span class="rank-n">' + (i + 1) + '</span>' + who(x) + '<span class="rank-s">' + x.s + unit + '</span></li>'; }).join('') + '</ol>' : '<p class="muted">' + empty + '</p>';
+  function rankList(list, unit, empty, offset) {
+    offset = offset || 0;
+    return list.length ? '<ol class="rank-list' + (offset ? ' rank-rest' : '') + '" start="' + (offset + 1) + '">' + list.map(function (x, i) { return '<li><span class="rank-n">' + (i + 1 + offset) + '</span>' + who(x) + '<span class="rank-s">' + x.s + unit + '</span></li>'; }).join('') + '</ol>' : (offset ? '' : '<p class="muted">' + empty + '</p>');
   }
   function rankPage() {
-    Promise.all([api('rank'), cached ? me() : Promise.resolve(null)]).then(function (r) {
-      var j = r[0], u = r[1], b = cmBody();
-      if (!j.ok) { b.innerHTML = '<div class="state"><h2>랭킹을 불러오지 못했어요</h2><p>' + esc(j.message || '') + '</p></div>'; return; }
-      var mon = Number(j.month.slice(5));
-      var mine = u ? '<div class="resume" style="margin-bottom:16px">' + G.emblem(G.level(u.xp), 56) + '<p class="resume-k">' + esc(u.nick) + '님은 Lv.' + G.level(u.xp).lv + ' ' + esc(G.level(u.xp).name) + '</p><p class="resume-d">지금 ' + u.xp + '점' + (G.level(u.xp).next ? ' · 다음 등급까지 ' + G.level(u.xp).need + '점' : '') + '</p><a class="btn btn-main" href="/account/">내 성장 보기</a></div>' : '<div class="resume" style="margin-bottom:16px">' + G.emblem(G.level(0), 56) + '<p class="resume-k">나도 랭킹에 올라 볼까요?</p><p class="resume-d">회원가입만 해도 ' + G.RULES.welcome[0] + '점, 출석 체크와 후기로 점수가 쌓여요.</p><a class="btn btn-main" href="/account/?mode=signup">회원가입</a></div>';
-      b.innerHTML = mine + '<div class="rank-grid">' +
-        '<section class="rank-box"><h2>' + ico('i-trophy') + ' ' + mon + '월 활동왕</h2><p class="muted small" style="margin:-6px 0 10px">이번 달에 받은 점수 순서예요. 매달 1일에 새로 시작해요.</p>' + rankList(j.monthly, '점', '아직 이번 달 기록이 없어요. 첫 주인공이 되어 보세요.') + '</section>' +
-        '<div class="cm-side-stack">' +
-        '<section class="rank-box"><h2>누적 등급 순위</h2>' + rankList(j.all.slice(0, 10), '점', '아직 기록이 없어요.') + '</section>' +
-        '<section class="rank-box"><h2>' + ico('i-star') + ' 별을 많이 받은 사람</h2>' + rankList(j.stars, '개', '아직 받은 별이 없어요.') + '</section>' +
-        '<section class="rank-box"><h2>후기왕</h2>' + rankList(j.reviewers, '개', '아직 후기가 없어요.') + '</section>' +
-        '<section class="rank-box"><h2>규칙 해결사</h2><p class="muted small" style="margin:-6px 0 10px">규칙 질문에서 답변이 채택된 횟수예요.</p>' + rankList(j.solvers, '번', '아직 채택된 답변이 없어요. 규칙 질문 게시판에서 답해 보세요.') + '</section>' +
-        '</div></div>';
-    });
+    var REG = ['서울', '경기', '인천', '부산', '대구', '광주', '대전', '울산', '세종', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'];
+    var state = { tab: params.get('tab') || 'week', region: params.get('region') || '' };
+    var b = cmBody();
+    function myBox(u, j) {
+      if (!u) return '<div class="resume rank-me">' + G.emblem(G.level(0), 56) + '<p class="resume-k">나도 랭킹에 올라 볼까요?</p><p class="resume-d">회원가입만 해도 ' + G.RULES.welcome[0] + '점, 출석과 오늘의 미션으로 매일 점수가 쌓여요.</p><a class="btn btn-main" href="/account/?mode=signup">회원가입</a></div>';
+      var L = G.level(u.xp), my = j.my || {};
+      var pos = function (x, label) { return '<div><b>' + (x && x.r ? x.r + '위' : '-') + '</b><small>' + label + (x && x.s ? ' · ' + x.s + '점' : '') + '</small></div>'; };
+      return '<div class="resume rank-me">' + G.emblem(L, 56) + '<p class="resume-k">' + esc(u.nick) + '님 · Lv.' + L.lv + ' ' + esc(L.name) + '</p><div class="grow-stats rank-pos">' + pos(my.week, '이번 주') + pos(my.month, '이번 달') + pos(my.all, '누적') + '</div><a class="btn btn-main btn-sm" href="/community/missions/">오늘의 미션 하러 가기</a></div>';
+    }
+    function setUrl() { history.replaceState(null, '', '?tab=' + state.tab + (state.region ? '&region=' + encodeURIComponent(state.region) : '')); }
+    function load() {
+      Promise.all([api('rank' + (state.region ? '?region=' + encodeURIComponent(state.region) : '')), cached ? me() : Promise.resolve(null)]).then(function (r) {
+        var j = r[0], u = r[1];
+        if (!j.ok) { b.innerHTML = '<div class="state"><h2>랭킹을 불러오지 못했어요</h2><p>' + esc(j.message || '') + '</p></div>'; return; }
+        var mon = Number(j.month.slice(5)), pmon = Number(j.prev.slice(5));
+        var wk = function (d) { return Number(d.slice(5, 7)) + '.' + Number(d.slice(8)); };
+        var TABS = [['week', '이번 주'], ['month', mon + '월'], ['all', '누적']];
+        var main = state.tab === 'month' ? j.monthly : state.tab === 'all' ? j.all : j.weekly;
+        var cap = state.tab === 'month' ? mon + '월에 받은 점수예요. 매달 1일에 새로 시작해요.' : state.tab === 'all' ? '가입한 뒤 모은 점수 전체예요.' : wk(j.week.from) + '(월)부터 ' + wk(j.week.to) + '(일)까지 받은 점수예요. 월요일마다 새로 시작해요.';
+        var top3 = main.length >= 3;
+        var hall = j.hall && j.hall.length ? '<section class="rank-hall"><h2>' + ico('i-trophy') + ' ' + pmon + '월 명예의 전당</h2><ol>' + j.hall.map(function (x, i) { return '<li class="hall-' + (i + 1) + '"><span class="hall-n">' + (i + 1) + '</span>' + who(x) + '<small>' + x.s + '점</small></li>'; }).join('') + '</ol></section>' : '';
+        b.innerHTML = myBox(u, j) + hall +
+          '<div class="rank-bar"><div class="chips" role="radiogroup" aria-label="기간">' + TABS.map(function (t) { return '<button type="button" class="chip" role="radio" aria-checked="' + (state.tab === t[0]) + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
+          '<label class="field field-inline"><span>지역</span><select data-region><option value="">전국</option>' + REG.map(function (x) { return '<option' + (x === state.region ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label></div>' +
+          '<div class="rank-grid"><section class="rank-box"><h2>' + ico('i-trophy') + ' ' + (state.region ? esc(state.region) + ' ' : '') + (state.tab === 'all' ? '누적 순위' : '활동왕') + '</h2><p class="muted small" style="margin:-6px 0 10px">' + cap + '</p>' +
+          (top3 ? '<div class="podium">' + [1, 0, 2].map(function (i) { var x = main[i]; return '<div class="pod pod-' + (i + 1) + '"><span class="pod-n">' + (i + 1) + '</span>' + G.emblem(G.level(x.xp), i === 0 ? 54 : 44) + who(x) + '<b>' + x.s + '점</b></div>'; }).join('') + '</div>' : '') +
+          rankList(top3 ? main.slice(3) : main, '점', '아직 기록이 없어요. 첫 주인공이 되어 보세요.', top3 ? 3 : 0) + '</section>' +
+          '<div class="cm-side-stack">' +
+          '<section class="rank-box"><h2>' + ico('i-people') + ' ' + mon + '월 출석왕</h2><p class="muted small" style="margin:-6px 0 10px">정모·번개에서 출석 확인을 받은 횟수예요.</p>' + rankList(j.attend, '번', '아직 출석 기록이 없어요.') + '</section>' +
+          '<section class="rank-box"><h2>' + ico('i-pen') + ' ' + mon + '월 기록왕</h2><p class="muted small" style="margin:-6px 0 10px">플레이 기록을 남긴 개수예요.</p>' + rankList(j.loggers, '개', '아직 기록이 없어요.') + '</section>' +
+          '<section class="rank-box"><h2>' + ico('i-star') + ' 별을 많이 받은 사람</h2>' + rankList(j.stars, '개', '아직 받은 별이 없어요.') + '</section>' +
+          '<section class="rank-box"><h2>후기왕</h2>' + rankList(j.reviewers, '개', '아직 후기가 없어요.') + '</section>' +
+          '<section class="rank-box"><h2>규칙 해결사</h2><p class="muted small" style="margin:-6px 0 10px">규칙 질문에서 답변이 채택된 횟수예요.</p>' + rankList(j.solvers, '번', '아직 채택된 답변이 없어요.') + '</section>' +
+          '</div></div>';
+        $$('[data-tab]', b).forEach(function (c) { c.addEventListener('click', function () { state.tab = c.dataset.tab; setUrl(); load(); }); });
+        $('[data-region]', b).addEventListener('change', function (e) { state.region = e.target.value; setUrl(); load(); });
+      });
+    }
+    load();
   }
   function joined(iso) { var t = new Date(new Date(iso).getTime() + 9 * 3600e3); return t.getUTCFullYear() + '년 ' + (t.getUTCMonth() + 1) + '월 가입'; }
+  var RES = { win: '이겼어요', lose: '졌어요', draw: '비겼어요', coop_win: '다 같이 성공', coop_lose: '다 같이 실패', fun: '승패 없이 즐겼어요' };
   function userPage() {
     var nick = params.get('n') || '';
     var b = cmBody();
@@ -634,10 +661,11 @@
       var x = { level: u.level, xp: u.xp, stars: u.stars, streak: 0, badges: j.badges, manner: u.manner, rank: u.rank };
       var gh = growthHTML(x, u.nick);
       var card = gh.card.replace('<div class="grow-stats"><div><b>' + x.xp + '</b><small>점수</small></div><div><b>' + (x.stars || 0) + '</b><small>받은 별</small></div><div><b>0일</b><small>연속 출석</small></div>', '<div class="grow-stats"><div><b>' + x.xp + '</b><small>점수</small></div><div><b>' + (x.stars || 0) + '</b><small>받은 별</small></div><div><b>' + j.played.length + '</b><small>해 본 게임</small></div>');
-      var CATS = { free: '자유', qna: '규칙 질문', review: '게임 후기', recommend: '추천해 주세요', poll: '투표', notice: '공지' };
-      b.innerHTML = '<div class="prof"><div class="prof-side"><h1 class="cm-title" style="margin:0 0 4px;display:flex;align-items:center;gap:8px">' + esc(u.nick) + (u.fb && G.BY[u.fb] ? G.badge(G.BY[u.fb], 30) : '') + '</h1><p class="muted small">' + (u.region ? esc(u.region) + ' · ' : '') + joined(u.created_at) + (u.sys ? ' · 운영 계정' : '') + '</p>' + (u.bio ? '<p>' + esc(u.bio) + '</p>' : '') + card + '</div>' +
+      var CATS = { free: '자유', qna: '규칙 질문', review: '게임 후기', tip: '공략·꿀팁', meetup: '모임 후기', recommend: '추천해 주세요', poll: '투표', notice: '공지' };
+      b.innerHTML = '<div class="prof"><div class="prof-side"><h1 class="cm-title" style="margin:0 0 4px;display:flex;align-items:center;gap:8px">' + esc(u.nick) + (u.fb && G.BY[u.fb] ? G.badge(G.BY[u.fb], 30) : '') + '</h1><p class="muted small">' + (u.region ? esc(u.region) + ' · ' : '') + joined(u.created_at) + (u.sys ? ' · 운영 계정' : '') + (u.staff ? ' · 운영진' : '') + (u.attended ? ' · 모임 출석 ' + u.attended + '번' : '') + '</p>' + (u.bio ? '<p>' + esc(u.bio) + '</p>' : '') + card + '</div>' +
         '<div><div class="prof-sec"><h2>' + ico('i-trophy') + '배지 <span class="muted small">' + j.badges.length + ' / ' + G.BADGES.length + '</span></h2>' + badgesHTML(gh.have, u.fb, false) + '</div>' +
         '<div class="prof-sec" style="margin-top:14px"><h2>보드게임 도감</h2>' + dexHTML(j.played, gm) + '</div>' +
+        ((j.plays || []).length ? '<div class="prof-sec" style="margin-top:14px"><h2>' + ico('i-pen') + '최근 플레이 기록</h2><ul class="list">' + j.plays.map(function (p) { var g = gm[p.slug]; return '<li><a href="/games/' + p.slug + '/">' + esc(g ? g.n : p.slug) + '</a> <span class="muted small">' + p.day.slice(5).replace('-', '.') + (p.players ? ' · ' + p.players + '명' : '') + (p.result && RES[p.result] ? ' · ' + RES[p.result] : '') + '</span></li>'; }).join('') + '</ul><a class="more-link" href="/community/plays/?user=' + encodeURIComponent(u.nick) + '">기록 모두 보기</a></div>' : '') +
         '<div class="prof-sec" style="margin-top:14px"><h2>' + ico('i-star') + '남긴 후기</h2>' + (j.reviews.length ? '<div class="rv-list">' + j.reviews.map(function (rv) { var g = gm[rv.slug]; return '<div class="rv"><div class="rv-head"><a href="/games/' + rv.slug + '/#reviews" style="font-weight:900;text-decoration:none">' + esc(g ? g.n : rv.slug) + '</a>' + stars(rv.rating, 14) + '<span class="rv-when">' + ago(rv.created_at) + (rv.helpful ? ' · 도움돼요 ' + rv.helpful : '') + '</span></div>' + (rv.body ? '<p class="rv-body small">' + esc(rv.body) + '</p>' : '') + '</div>'; }).join('') + '</div>' : '<p class="muted">아직 남긴 후기가 없어요.</p>') + '</div>' +
         '<div class="prof-sec" style="margin-top:14px"><h2>' + ico('i-chat') + '쓴 글</h2>' + (j.posts.length ? '<ul class="plist">' + j.posts.map(function (p) { return '<li><a class="prow" href="/community/post/?id=' + p.id + '"><span class="badge badge-cat">' + (CATS[p.cat] || '') + '</span><span class="prow-t">' + esc(p.title) + (p.comments ? ' <span class="prow-c">[' + p.comments + ']</span>' : '') + '</span><span class="prow-meta">' + ago(p.created_at) + (p.likes ? ' · 좋아요 ' + p.likes : '') + '</span></a></li>'; }).join('') + '</ul>' : '<p class="muted">아직 쓴 글이 없어요.</p>') + '</div></div></div>';
     });

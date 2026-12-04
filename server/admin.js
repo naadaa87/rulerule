@@ -5,6 +5,7 @@ import { indexNow } from './indexnow.js';
 import { deleteClub, deleteEvent, deletePost, deleteUser, hashPassword } from './auth.js';
 import { removeComment, removeReview } from './community.js';
 import { kpi, coupangResults } from './kpi.js';
+import { admin2 } from './admin2.js';
 
 const TABLE = { post: 'posts', event: 'events', club: 'clubs', comment: 'comments', review: 'reviews' };
 
@@ -191,5 +192,7 @@ export async function admin(request, env, parts) {
       }
     }
   }
+  const r2 = await admin2(request, env, parts);
+  if (r2) return r2;
   return fail('없는 주소예요.', 404);
 }

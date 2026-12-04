@@ -65,22 +65,42 @@ export async function vote(env, request, id, me) {
 }
 
 // ---------- 게시판 ----------
-async function listPosts(env, url) {
+const SORTS = {
+  new: 'p.pinned DESC, p.id DESC',
+  hot: 'p.pinned DESC, (p.likes * 3 + p.comments * 2 + p.saves * 2 + p.views / 20.0) DESC, p.id DESC',
+  comments: 'p.pinned DESC, p.comments DESC, p.id DESC',
+  likes: 'p.pinned DESC, p.likes DESC, p.id DESC',
+};
+// 이번 주 인기 글 (7일 안, 좋아요·댓글·스크랩·조회 점수)
+async function bestPosts(env, n) {
+  const since = new Date(Date.now() - 7 * 86400e3).toISOString();
+  const { results } = await env.DB.prepare(`SELECT p.id, p.cat, p.game, p.title, p.created_at, p.views, p.likes, p.comments, p.saves, p.adopted, ${authorCols},
+      (p.likes * 3 + p.comments * 2 + p.saves * 2 + p.views / 20.0) AS score
+    FROM posts p JOIN users u ON u.id = p.user_id WHERE p.hidden = 0 AND p.cat != 'notice' AND p.created_at >= ? ORDER BY score DESC, p.id DESC LIMIT ?`).bind(since, n).all();
+  return results.filter((p) => p.score >= 1);
+}
+async function listPosts(env, url, me) {
   const page = pageOf(url);
   const cat = url.searchParams.get('cat');
   const game = url.searchParams.get('game');
   const q = oneLine(url.searchParams.get('q'), 30);
+  const sort = SORTS[url.searchParams.get('sort')] ? url.searchParams.get('sort') : 'new';
+  if (url.searchParams.get('best') === '1') return json({ ok: true, posts: await bestPosts(env, 10) });
   const where = ['p.hidden = 0'];
   const args = [];
+  if (url.searchParams.get('saved') === '1') {
+    if (!me) return fail('로그인이 필요해요.', 401);
+    where.push('p.id IN (SELECT post_id FROM post_saves WHERE user_id = ?)'); args.push(me.id);
+  }
   if (cat && POST_CATS[cat]) { where.push('p.cat = ?'); args.push(cat); }
   if (game && /^[a-z0-9-]{1,40}$/.test(game)) { where.push('p.game = ?'); args.push(game); }
   if (q) { where.push('(p.title LIKE ? OR p.body LIKE ?)'); args.push(`%${q}%`, `%${q}%`); }
   const w = where.join(' AND ');
   const [rows, cnt] = await env.DB.batch([
-    env.DB.prepare(`SELECT p.id, p.cat, p.game, p.title, p.created_at, p.views, p.likes, p.comments, p.pinned, p.adopted, p.poll_ends, ${authorCols} FROM posts p JOIN users u ON u.id = p.user_id WHERE ${w} ORDER BY p.pinned DESC, p.id DESC LIMIT ? OFFSET ?`).bind(...args, PER, (page - 1) * PER),
+    env.DB.prepare(`SELECT p.id, p.cat, p.game, p.title, p.created_at, p.views, p.likes, p.comments, p.saves, p.pinned, p.adopted, p.poll_ends, ${authorCols} FROM posts p JOIN users u ON u.id = p.user_id WHERE ${w} ORDER BY ${SORTS[sort]} LIMIT ? OFFSET ?`).bind(...args, PER, (page - 1) * PER),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM posts p WHERE ${w}`).bind(...args),
   ]);
-  return json({ ok: true, page, per: PER, total: cnt.results[0].n, posts: rows.results });
+  return json({ ok: true, page, per: PER, sort, total: cnt.results[0].n, posts: rows.results });
 }
 
 async function getPost(env, id, me) {
@@ -88,11 +108,12 @@ async function getPost(env, id, me) {
   if (!p || (p.hidden && (!me || me.id !== p.user_id))) return fail('없거나 가려진 글이에요.', 404);
   await env.DB.prepare('UPDATE posts SET views = views + 1 WHERE id = ?').bind(id).run();
   const liked = me ? !!(await env.DB.prepare('SELECT 1 FROM post_likes WHERE post_id = ? AND user_id = ?').bind(id, me.id).first()) : false;
+  const saved = me ? !!(await env.DB.prepare('SELECT 1 FROM post_saves WHERE post_id = ? AND user_id = ?').bind(id, me.id).first()) : false;
   const comments = await listComments(env, 'post', id, me, p.adopted);
   const poll = p.cat === 'poll' ? await pollOf(env, id, me, p.poll_ends) : null;
   const mine = !!me && me.id === p.user_id;
   delete p.user_id;
-  return json({ ok: true, post: { ...p, views: p.views + 1, mine, liked }, poll, comments });
+  return json({ ok: true, post: { ...p, views: p.views + 1, mine, liked, saved }, poll, comments });
 }
 
 async function savePost(env, request, me, id) {
@@ -153,6 +174,27 @@ async function likePost(env, request, id, me) {
   }
   const row = await env.DB.prepare('SELECT likes FROM posts WHERE id = ?').bind(id).first();
   return json({ ok: true, liked: !had, likes: row.likes });
+}
+
+// 스크랩 (나중에 보기)
+async function savePostToggle(env, id, me) {
+  const p = await env.DB.prepare('SELECT id FROM posts WHERE id = ? AND hidden = 0').bind(id).first();
+  if (!p) return fail('없는 글이에요.', 404);
+  const had = await env.DB.prepare('SELECT 1 FROM post_saves WHERE post_id = ? AND user_id = ?').bind(id, me.id).first();
+  if (had) {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM post_saves WHERE post_id = ? AND user_id = ?').bind(id, me.id),
+      env.DB.prepare('UPDATE posts SET saves = MAX(0, saves - 1) WHERE id = ?').bind(id),
+    ]);
+  } else {
+    const many = await env.DB.prepare('SELECT COUNT(*) AS n FROM post_saves WHERE user_id = ?').bind(me.id).first();
+    if (many.n >= 300) return fail('스크랩은 300개까지 할 수 있어요. 오래된 것을 지운 뒤 다시 해 주세요.');
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO post_saves (post_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, me.id, nowIso()),
+      env.DB.prepare('UPDATE posts SET saves = saves + 1 WHERE id = ?').bind(id),
+    ]);
+  }
+  return json({ ok: true, saved: !had });
 }
 
 // 규칙 질문에서 답변 채택
@@ -282,11 +324,23 @@ async function listEvents(env, url, me) {
   if (region && REGIONS.includes(region)) { where.push('e.region = ?'); args.push(region); }
   if (kind === 'regular' || kind === 'flash') { where.push('e.kind = ?'); args.push(kind); }
   if (club) { where.push('e.club_id = ?'); args.push(club); }
-  if (url.searchParams.get('mine') === '1' && me) { where.push('e.id IN (SELECT event_id FROM event_members WHERE user_id = ?)'); args.push(me.id); }
+  const store = idOf(url.searchParams.get('store'));
+  if (store) { where.push('e.store_id = ?'); args.push(store); }
+  if (url.searchParams.get('newbie') === '1') where.push('e.newbie = 1');
+  if (url.searchParams.get('teach') === '1') where.push('e.teach = 1');
+  if (url.searchParams.get('open') === '1') where.push('(e.attendee_count < e.max_people)');
+  const game = url.searchParams.get('game');
+  if (game && /^[a-z0-9-]{1,40}$/.test(game)) { where.push("(',' || e.games || ',') LIKE ?"); args.push(`%,${game},%`); }
+  const within = url.searchParams.get('within');
+  if (within === 'week' || within === 'today') {
+    const end = new Date(Date.now() + 9 * 3600e3 + (within === 'week' ? 7 : 0) * 86400e3).toISOString().slice(0, 10) + 'T23:59';
+    where.push('e.starts_at <= ?'); args.push(end);
+  }
+  if (url.searchParams.get('mine') === '1' && me) { where.push("e.id IN (SELECT event_id FROM event_members WHERE user_id = ? AND status != 'wait')"); args.push(me.id); }
   const w = where.join(' AND ');
   const [rows, cnt] = await env.DB.batch([
-    env.DB.prepare(`SELECT e.id, e.club_id, e.kind, e.title, e.region, e.place, e.starts_at, e.max_people, e.attendee_count, e.games, c.name AS club_name, ${authorCols}
-      FROM events e JOIN users u ON u.id = e.user_id LEFT JOIN clubs c ON c.id = e.club_id WHERE ${w} ORDER BY e.starts_at LIMIT ? OFFSET ?`).bind(...args, PER, (page - 1) * PER),
+    env.DB.prepare(`SELECT e.id, e.club_id, e.kind, e.title, e.region, e.place, e.starts_at, e.max_people, e.attendee_count, e.games, e.level, e.newbie, e.teach, e.store_id, e.waitlist, c.name AS club_name, s.name AS store_name, ${authorCols}
+      FROM events e JOIN users u ON u.id = e.user_id LEFT JOIN clubs c ON c.id = e.club_id LEFT JOIN stores s ON s.id = e.store_id AND s.status = 'ok' WHERE ${w} ORDER BY e.starts_at LIMIT ? OFFSET ?`).bind(...args, PER, (page - 1) * PER),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM events e WHERE ${w}`).bind(...args),
   ]);
   return json({ ok: true, page, per: PER, total: cnt.results[0].n, events: rows.results });
@@ -296,8 +350,11 @@ const MANNER_DAYS = 14;
 async function getEvent(env, id, me) {
   const e = await env.DB.prepare(`SELECT e.*, c.name AS club_name, ${authorCols} FROM events e JOIN users u ON u.id = e.user_id LEFT JOIN clubs c ON c.id = e.club_id WHERE e.id = ?`).bind(id).first();
   if (!e || (e.hidden && (!me || me.id !== e.user_id))) return fail('없거나 가려진 일정이에요.', 404);
-  const { results: people } = await env.DB.prepare('SELECT u.id, u.nick, u.xp, u.badge AS fb FROM event_members m JOIN users u ON u.id = m.user_id WHERE m.event_id = ? ORDER BY m.created_at LIMIT 100').bind(id).all();
-  const joined = !!me && people.some((p) => p.id === me.id);
+  const { results: all } = await env.DB.prepare("SELECT u.id, u.nick, u.xp, u.badge AS fb, u.attended AS att, u.noshow AS ns, u.role, m.status, m.created_at FROM event_members m JOIN users u ON u.id = m.user_id WHERE m.event_id = ? ORDER BY m.created_at LIMIT 150").bind(id).all();
+  const people = all.filter((p) => p.status !== 'wait');
+  const waiting = all.filter((p) => p.status === 'wait');
+  const myRow = me ? all.find((p) => p.id === me.id) : null;
+  const joined = !!myRow && myRow.status !== 'wait';
   const comments = await listComments(env, 'event', id, me, 0);
   const mine = !!me && me.id === e.user_id;
   const past = e.starts_at < kstStamp();
@@ -309,9 +366,21 @@ async function getEvent(env, id, me) {
     const doneMap = Object.fromEntries(done.map((x) => [x.to_id, x.score]));
     manner = { people: people.filter((p) => p.id !== me.id).map((p) => ({ nick: p.nick, score: doneMap[p.id] || 0 })) };
   }
-  const ev = { ...e, mine, joined, past };
+  const ev = { ...e, mine, joined, past, waiting: !!myRow && myRow.status === 'wait', waitN: waiting.length, mystatus: myRow ? myRow.status : '' };
+  if (!mine) delete ev.code;
   delete ev.user_id;
-  return json({ ok: true, event: ev, people: people.map((p) => ({ nick: p.nick, xp: p.xp, fb: p.fb })), comments, manner });
+  // 출석 확인 시간: 시작 한 시간 전부터 (본인은 12시간, 여는 사람은 사흘 뒤까지)
+  ev.checkinOpen = !e.canceled && Date.now() >= startMs - 3600e3 && Date.now() <= startMs + 12 * 3600e3;
+  ev.attendOpen = !e.canceled && Date.now() >= startMs - 3600e3 && Date.now() <= startMs + 3 * 86400e3;
+  let store = null;
+  if (e.store_id) store = await env.DB.prepare("SELECT id, name, kind, region, area, address FROM stores WHERE id = ? AND status = 'ok'").bind(e.store_id).first();
+  const shown = people.map((p) => {
+    const o = { nick: p.nick, xp: p.xp, fb: p.fb, staff: p.role === 'staff' };
+    if (mine) Object.assign(o, { status: p.status, att: p.att, ns: p.ns });
+    else if (p.status === 'attended') o.status = 'attended';
+    return o;
+  });
+  return json({ ok: true, event: ev, store, people: shown, waitlist: mine ? waiting.map((p) => ({ nick: p.nick, xp: p.xp })) : [], comments, manner });
 }
 
 async function rateManner(env, request, id, me) {
@@ -322,7 +391,7 @@ async function rateManner(env, request, id, me) {
   const startMs = new Date(e.starts_at + ':00+09:00').getTime();
   if (Date.now() < startMs) return fail('일정이 시작된 뒤에 평가할 수 있어요.');
   if (Date.now() - startMs > MANNER_DAYS * 86400e3) return fail(`매너 평가는 일정이 끝나고 ${MANNER_DAYS}일 안에만 할 수 있어요.`);
-  const { results: people } = await env.DB.prepare('SELECT u.id, u.nick FROM event_members m JOIN users u ON u.id = m.user_id WHERE m.event_id = ?').bind(id).all();
+  const { results: people } = await env.DB.prepare("SELECT u.id, u.nick FROM event_members m JOIN users u ON u.id = m.user_id WHERE m.event_id = ? AND m.status NOT IN ('wait', 'noshow')").bind(id).all();
   if (!people.some((p) => p.id === me.id)) return fail('함께 참여한 사람만 평가할 수 있어요.', 403);
   const gains = [];
   let n = 0;
@@ -358,6 +427,15 @@ async function saveEvent(env, request, me, id) {
   const maxPeople = Math.round(Number(b.max_people));
   const body = clip(b.body, 2000);
   const fee = oneLine(b.fee, 30);
+  const level = ['easy', 'normal', 'hard'].includes(b.level) ? b.level : '';
+  const newbie = b.newbie ? 1 : 0;
+  const teach = b.teach ? 1 : 0;
+  const waitlist = b.waitlist === false || b.waitlist === 0 ? 0 : 1;
+  let storeId = idOf(b.store);
+  if (storeId) {
+    const st = await env.DB.prepare("SELECT id FROM stores WHERE id = ? AND status = 'ok'").bind(storeId).first();
+    if (!st) storeId = 0;
+  }
   if (title.length < 2) return fail('일정 제목을 2자 이상 적어 주세요.');
   if (!region) return fail('지역을 골라 주세요.');
   if (place.length < 2) return fail('만날 곳을 적어 주세요. (예: 강남역 보드게임카페)');
@@ -374,26 +452,44 @@ async function saveEvent(env, request, me, id) {
     const e = await env.DB.prepare('SELECT user_id, attendee_count FROM events WHERE id = ?').bind(id).first();
     if (!e || e.user_id !== me.id) return fail('일정을 만든 사람만 고칠 수 있어요.', 403);
     if (maxPeople < e.attendee_count) return fail(`이미 ${e.attendee_count}명이 참여했어요. 인원을 그보다 적게 줄일 수 없어요.`);
-    await env.DB.prepare('UPDATE events SET kind = ?, title = ?, region = ?, place = ?, starts_at = ?, max_people = ?, games = ?, body = ?, fee = ?, updated_at = ? WHERE id = ?')
-      .bind(kind, title, region, place, startsAt, maxPeople, games, body, fee, nowIso(), id).run();
+    await env.DB.prepare('UPDATE events SET kind = ?, title = ?, region = ?, place = ?, starts_at = ?, max_people = ?, games = ?, body = ?, fee = ?, level = ?, newbie = ?, teach = ?, store_id = ?, waitlist = ?, updated_at = ? WHERE id = ?')
+      .bind(kind, title, region, place, startsAt, maxPeople, games, body, fee, level, newbie, teach, storeId, waitlist, nowIso(), id).run();
+    await promoteWaiters(env, id);
     return json({ ok: true, id });
   }
   const lim = await writeLimit(env, me, 'event', 5, 60);
   if (lim) return lim;
-  const r = await env.DB.prepare('INSERT INTO events (club_id, user_id, kind, title, region, place, starts_at, max_people, games, body, fee, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(clubId, me.id, kind, title, region, place, startsAt, maxPeople, games, body, fee, nowIso(), nowIso()).run();
+  const code = String(1000 + Math.floor(Math.random() * 9000));
+  const r = await env.DB.prepare('INSERT INTO events (club_id, user_id, kind, title, region, place, starts_at, max_people, games, body, fee, level, newbie, teach, store_id, waitlist, code, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(clubId, me.id, kind, title, region, place, startsAt, maxPeople, games, body, fee, level, newbie, teach, storeId, waitlist, code, nowIso(), nowIso()).run();
   const eid = r.meta.last_row_id;
   await env.DB.prepare('INSERT INTO event_members (event_id, user_id, created_at) VALUES (?, ?, ?)').bind(eid, me.id, nowIso()).run();
   const gain = await grow(env, request, me.id, 'event', eid, ['meet5']);
   return json({ ok: true, id: eid, gain });
 }
 
+// 자리가 나면 대기 순서대로 올려요
+async function promoteWaiters(env, id) {
+  const db = env.DB;
+  const e = await db.prepare('SELECT title, starts_at, canceled FROM events WHERE id = ?').bind(id).first();
+  if (!e || e.canceled || e.starts_at < kstStamp()) return;
+  for (let i = 0; i < 10; i++) {
+    const w = await db.prepare("SELECT user_id FROM event_members WHERE event_id = ? AND status = 'wait' ORDER BY created_at LIMIT 1").bind(id).first();
+    if (!w) return;
+    const r = await db.prepare('UPDATE events SET attendee_count = attendee_count + 1 WHERE id = ? AND attendee_count < max_people').bind(id).run();
+    if (!r.meta.changes) return;
+    await db.prepare("UPDATE event_members SET status = 'in' WHERE event_id = ? AND user_id = ?").bind(id, w.user_id).run();
+    await grow(env, null, w.user_id, 'join', id, []);
+    await note(env, w.user_id, 'event', `자리가 나서 ‘${e.title}’ 참여가 확정됐어요.`, `/community/event/?id=${id}`);
+  }
+}
+
 async function joinEvent(env, request, id, me, join) {
-  const e = await env.DB.prepare('SELECT user_id, club_id, max_people, attendee_count, starts_at, hidden, canceled, title FROM events WHERE id = ?').bind(id).first();
+  const e = await env.DB.prepare('SELECT user_id, club_id, max_people, attendee_count, starts_at, hidden, canceled, title, waitlist FROM events WHERE id = ?').bind(id).first();
   if (!e || e.hidden) return fail('없는 일정이에요.', 404);
   if (e.canceled) return fail('취소된 일정이에요.');
   if (e.starts_at < kstStamp()) return fail('이미 지난 일정이에요.');
-  const had = await env.DB.prepare('SELECT 1 FROM event_members WHERE event_id = ? AND user_id = ?').bind(id, me.id).first();
+  const had = await env.DB.prepare('SELECT status FROM event_members WHERE event_id = ? AND user_id = ?').bind(id, me.id).first();
   let gain = null;
   if (join && !had) {
     if (e.club_id) {
@@ -402,26 +498,102 @@ async function joinEvent(env, request, id, me, join) {
     }
     // 정원이 찼는지 확인하면서 한 번에 넣어요
     const r = await env.DB.prepare('UPDATE events SET attendee_count = attendee_count + 1 WHERE id = ? AND attendee_count < max_people').bind(id).run();
-    if (!r.meta.changes) return fail('정원이 다 찼어요.');
+    if (!r.meta.changes) {
+      if (!e.waitlist) return fail('정원이 다 찼어요.');
+      const wn = await env.DB.prepare("SELECT COUNT(*) AS n FROM event_members WHERE event_id = ? AND status = 'wait'").bind(id).first();
+      if (wn.n >= 20) return fail('대기도 다 찼어요.');
+      await env.DB.prepare("INSERT INTO event_members (event_id, user_id, created_at, status) VALUES (?, ?, ?, 'wait')").bind(id, me.id, nowIso()).run();
+      return json({ ok: true, joined: false, waiting: true, order: wn.n + 1 });
+    }
     await env.DB.prepare('INSERT INTO event_members (event_id, user_id, created_at) VALUES (?, ?, ?)').bind(id, me.id, nowIso()).run();
     gain = await grow(env, request, me.id, 'join', id, ['meet5']);
     await note(env, e.user_id, 'event', `${me.nick}님이 ‘${e.title}’에 참여 신청했어요.`, `/community/event/?id=${id}`);
   }
   if (!join && had) {
     if (e.user_id === me.id) return fail('일정을 만든 사람은 빠질 수 없어요. 일정을 취소하려면 고치기에서 지워 주세요.');
+    if (had.status === 'wait') {
+      await env.DB.prepare('DELETE FROM event_members WHERE event_id = ? AND user_id = ?').bind(id, me.id).run();
+      return json({ ok: true, joined: false, waiting: false });
+    }
     await env.DB.batch([
       env.DB.prepare('DELETE FROM event_members WHERE event_id = ? AND user_id = ?').bind(id, me.id),
       env.DB.prepare('UPDATE events SET attendee_count = attendee_count - 1 WHERE id = ?').bind(id),
     ]);
     await revoke(env, me.id, 'join', id);
+    await promoteWaiters(env, id);
   }
   return json({ ok: true, joined: join, gain });
 }
 
+// ---------- 출석 확인 ----------
+// 본인: 여는 사람이 알려 준 네 자리 코드로 / 여는 사람: 참여자마다 출석·불참 표시
+async function setAttend(env, request, eventId, uid, prev, next) {
+  const db = env.DB;
+  if (prev === next) return null;
+  await db.prepare('UPDATE event_members SET status = ?, checked_at = ? WHERE event_id = ? AND user_id = ?').bind(next, next === 'in' ? '' : nowIso(), eventId, uid).run();
+  if (prev === 'attended') { await db.prepare('UPDATE users SET attended = MAX(0, attended - 1) WHERE id = ?').bind(uid).run(); await revoke(env, uid, 'attend', eventId); }
+  if (prev === 'noshow') { await db.prepare('UPDATE users SET noshow = MAX(0, noshow - 1) WHERE id = ?').bind(uid).run(); await grow(env, null, uid, 'join', eventId, []); }
+  let gain = null;
+  if (next === 'attended') {
+    await db.prepare('UPDATE users SET attended = attended + 1 WHERE id = ?').bind(uid).run();
+    gain = await grow(env, request, uid, 'attend', eventId, ['attend1', 'attend10']);
+  }
+  if (next === 'noshow') {
+    await db.prepare('UPDATE users SET noshow = noshow + 1 WHERE id = ?').bind(uid).run();
+    await revoke(env, uid, 'join', eventId);
+  }
+  return gain;
+}
+async function hostDone(env, request, eventId, hostId) {
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM event_members WHERE event_id = ? AND status = 'attended' AND user_id != ?").bind(eventId, hostId).first();
+  if (!r || r.n < 1) return null;
+  return grow(env, request, hostId, 'host_done', eventId, ['host1', 'host10', 'guide1']);
+}
+async function eventCheckin(env, request, id, me) {
+  const b = await readBody(request, 200);
+  const e = await env.DB.prepare('SELECT user_id, starts_at, canceled, code FROM events WHERE id = ?').bind(id).first();
+  if (!e || e.canceled) return fail('없는 일정이에요.', 404);
+  const startMs = new Date(e.starts_at + ':00+09:00').getTime();
+  if (Date.now() < startMs - 3600e3) return fail('출석 확인은 시작 한 시간 전부터 할 수 있어요.');
+  if (Date.now() > startMs + 12 * 3600e3) return fail('출석 확인 시간이 지났어요. 여는 사람에게 확인을 부탁해 주세요.');
+  const m = await env.DB.prepare('SELECT status FROM event_members WHERE event_id = ? AND user_id = ?').bind(id, me.id).first();
+  if (!m || m.status === 'wait') return fail('참여 확정된 사람만 출석 확인을 할 수 있어요.', 403);
+  if (m.status === 'attended') return json({ ok: true, already: true });
+  const lim = await writeLimit(env, me, 'attcode', 8, 30);
+  if (lim) return lim;
+  if (String(b && b.code || '').trim() !== e.code) return fail('출석 코드가 맞지 않아요. 여는 사람에게 네 자리 코드를 물어봐 주세요.');
+  const gain = await setAttend(env, request, id, me.id, m.status, 'attended');
+  const hg = me.id === e.user_id ? null : await hostDone(env, request, id, e.user_id);
+  if (hg) await note(env, e.user_id, 'event', '일정이 잘 열렸어요. 모임장 점수를 받았어요.', `/community/event/?id=${id}`);
+  return json({ ok: true, gain });
+}
+async function eventAttendance(env, request, id, me) {
+  const b = await readBody(request, 300);
+  const e = await env.DB.prepare('SELECT user_id, starts_at, canceled FROM events WHERE id = ?').bind(id).first();
+  if (!e || e.canceled) return fail('없는 일정이에요.', 404);
+  if (e.user_id !== me.id) return fail('일정을 연 사람만 출석을 표시할 수 있어요.', 403);
+  const startMs = new Date(e.starts_at + ':00+09:00').getTime();
+  if (Date.now() < startMs - 3600e3) return fail('출석 표시는 시작 한 시간 전부터 할 수 있어요.');
+  if (Date.now() > startMs + 3 * 86400e3) return fail('출석 표시는 일정이 끝나고 사흘 안에만 할 수 있어요.');
+  const next = ['attended', 'noshow', 'in'].includes(b && b.status) ? b.status : '';
+  if (!next) return fail('출석, 불참, 되돌리기 가운데 골라 주세요.');
+  const u = await env.DB.prepare('SELECT u.id, m.status FROM event_members m JOIN users u ON u.id = m.user_id WHERE m.event_id = ? AND u.nick = ?').bind(id, oneLine(b.nick, 12)).first();
+  if (!u || u.status === 'wait') return fail('참여자를 찾지 못했어요.', 404);
+  if (u.id === me.id && next === 'noshow') return fail('여는 사람은 불참으로 표시할 수 없어요.');
+  await setAttend(env, request, id, u.id, u.status, next);
+  const gain = await hostDone(env, request, id, me.id);
+  return json({ ok: true, status: next, gain });
+}
+
 // ---------- 댓글 ----------
 async function listComments(env, target, id, me, adopted) {
-  const { results } = await env.DB.prepare(`SELECT c.id, c.body, c.created_at, c.hidden, c.user_id, ${authorCols} FROM comments c JOIN users u ON u.id = c.user_id WHERE c.target = ? AND c.target_id = ? ORDER BY c.id LIMIT 300`).bind(target, id).all();
-  return results.map((c) => ({ id: c.id, nick: c.nick, xp: c.xp, fb: c.fb, gone: c.gone, sys: c.sys, created_at: c.created_at, mine: !!me && me.id === c.user_id, hidden: !!c.hidden, adopted: !!adopted && c.id === adopted, body: c.hidden ? '' : c.body }));
+  const { results } = await env.DB.prepare(`SELECT c.id, c.parent_id, c.body, c.created_at, c.hidden, c.user_id, ${authorCols} FROM comments c JOIN users u ON u.id = c.user_id WHERE c.target = ? AND c.target_id = ? ORDER BY c.id LIMIT 300`).bind(target, id).all();
+  const rows = results.map((c) => ({ id: c.id, parent: c.parent_id || 0, nick: c.nick, xp: c.xp, fb: c.fb, gone: c.gone, sys: c.sys, staff: c.staff, created_at: c.created_at, mine: !!me && me.id === c.user_id, hidden: !!c.hidden, adopted: !!adopted && c.id === adopted, body: c.hidden ? '' : c.body }));
+  // 답글은 원 댓글 바로 아래로
+  const top = rows.filter((c) => !c.parent || !rows.some((x) => x.id === c.parent));
+  const out = [];
+  top.forEach((c) => { out.push(c); rows.filter((x) => x.parent === c.id).forEach((x) => out.push(x)); });
+  return out;
 }
 const TARGETS = { post: 'posts', event: 'events', club: 'clubs' };
 const OWNER_COL = { posts: 'user_id', events: 'user_id', clubs: 'owner_id' };
@@ -434,6 +606,13 @@ async function addComment(env, request, me) {
   const body = clip(b.body, 1000);
   if (!target || !id) return fail('어디에 다는 댓글인지 알 수 없어요.');
   if (body.length < 1) return fail('댓글을 적어 주세요.');
+  let parent = idOf(b.parent);
+  let parentRow = null;
+  if (parent) {
+    parentRow = await env.DB.prepare('SELECT id, user_id, parent_id, hidden FROM comments WHERE id = ? AND target = ? AND target_id = ?').bind(parent, target, id).first();
+    if (!parentRow || parentRow.hidden) return fail('답글을 달 댓글을 찾지 못했어요.', 404);
+    if (parentRow.parent_id) parent = parentRow.parent_id; // 답글의 답글은 같은 줄에
+  }
   const tb = TARGETS[target];
   const t = await env.DB.prepare(`SELECT id, hidden, ${OWNER_COL[tb]} AS owner, ${TITLE_COL[tb]} AS title FROM ${tb} WHERE id = ?`).bind(id).first();
   if (!t || t.hidden) return fail('없거나 가려진 글이에요.', 404);
@@ -443,13 +622,16 @@ async function addComment(env, request, me) {
   }
   const lim = await writeLimit(env, me, 'comment', 15, 10);
   if (lim) return lim;
-  const r = await env.DB.prepare('INSERT INTO comments (target, target_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)').bind(target, id, me.id, body, nowIso()).run();
+  const r = await env.DB.prepare('INSERT INTO comments (target, target_id, user_id, body, created_at, parent_id) VALUES (?, ?, ?, ?, ?, ?)').bind(target, id, me.id, body, nowIso(), parent).run();
   if (target === 'post') await env.DB.prepare('UPDATE posts SET comments = comments + 1 WHERE id = ?').bind(id).run();
+  const where = target === 'post' ? 'post' : target === 'event' ? 'event' : 'club';
   if (t.owner !== me.id) {
-    const where = target === 'post' ? 'post' : target === 'event' ? 'event' : 'club';
     await note(env, t.owner, 'comment', `${me.nick}님이 ‘${t.title}’에 댓글을 남겼어요: ${body.slice(0, 40)}`, `/community/${where}/?id=${id}`);
   }
-  const gain = await grow(env, request, me.id, 'comment', r.meta.last_row_id, []);
+  if (parentRow && parentRow.user_id !== me.id && parentRow.user_id !== t.owner) {
+    await note(env, parentRow.user_id, 'comment', `${me.nick}님이 내 댓글에 답글을 남겼어요: ${body.slice(0, 40)}`, `/community/${where}/?id=${id}`);
+  }
+  const gain = await grow(env, request, me.id, 'comment', r.meta.last_row_id, ['comment50']);
   return json({ ok: true, id: r.meta.last_row_id, gain });
 }
 async function removeComment(env, id, me, isAdmin) {
@@ -459,6 +641,13 @@ async function removeComment(env, id, me, isAdmin) {
   if (!isAdmin && c.target === 'post') {
     const p = await env.DB.prepare('SELECT adopted FROM posts WHERE id = ?').bind(c.target_id).first();
     if (p && p.adopted === id) return fail('채택된 답변은 지울 수 없어요.');
+  }
+  // 답글이 달린 댓글은 내용만 비워요
+  const kids = await env.DB.prepare('SELECT COUNT(*) AS n FROM comments WHERE parent_id = ?').bind(id).first();
+  if (kids && kids.n) {
+    await env.DB.prepare("UPDATE comments SET body = '', hidden = 1 WHERE id = ?").bind(id).run();
+    await revoke(env, c.user_id, 'comment', id);
+    return json({ ok: true });
   }
   await env.DB.prepare('DELETE FROM comments WHERE id = ?').bind(id).run();
   if (c.target === 'post') await env.DB.prepare('UPDATE posts SET comments = comments - 1 WHERE id = ?').bind(c.target_id).run();
@@ -489,28 +678,35 @@ async function home(env, me) {
   const month = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
   const monthStart = new Date(`${month}-01T00:00:00+09:00`).toISOString();
   const db = env.DB;
-  const [events, clubs, posts, counts, polls, reviews, top] = await db.batch([
-    db.prepare(`SELECT e.id, e.club_id, e.kind, e.title, e.region, e.place, e.starts_at, e.max_people, e.attendee_count, c.name AS club_name FROM events e LEFT JOIN clubs c ON c.id = e.club_id WHERE e.hidden = 0 AND e.canceled = 0 AND e.starts_at >= ? ORDER BY e.starts_at LIMIT 6`).bind(now),
+  const [events, clubs, posts, counts, polls, reviews, top, newbie, stores] = await db.batch([
+    db.prepare(`SELECT e.id, e.club_id, e.kind, e.title, e.region, e.place, e.starts_at, e.max_people, e.attendee_count, e.newbie, e.teach, e.level, c.name AS club_name FROM events e LEFT JOIN clubs c ON c.id = e.club_id WHERE e.hidden = 0 AND e.canceled = 0 AND e.starts_at >= ? ORDER BY e.starts_at LIMIT 6`).bind(now),
     db.prepare('SELECT id, name, region, area, substr(intro, 1, 90) AS intro, member_count, games FROM clubs WHERE hidden = 0 ORDER BY member_count DESC, id DESC LIMIT 6'),
     db.prepare(`SELECT p.id, p.cat, p.title, p.created_at, p.comments, p.likes, p.pinned, p.adopted, ${authorCols} FROM posts p JOIN users u ON u.id = p.user_id WHERE p.hidden = 0 ORDER BY p.pinned DESC, p.id DESC LIMIT 8`),
     db.prepare(`SELECT (SELECT COUNT(*) FROM users WHERE status = 'ok') AS users, (SELECT COUNT(*) FROM clubs WHERE hidden = 0) AS clubs, (SELECT COUNT(*) FROM events WHERE hidden = 0 AND canceled = 0 AND starts_at >= ?) AS events, (SELECT COUNT(*) FROM posts WHERE hidden = 0) AS posts, (SELECT COUNT(*) FROM reviews WHERE hidden = 0) AS reviews`).bind(now),
     db.prepare("SELECT p.id, p.title, p.poll_ends, p.pinned, (SELECT SUM(votes) FROM poll_options o WHERE o.post_id = p.id) AS total FROM posts p WHERE p.hidden = 0 AND p.cat = 'poll' AND (p.poll_ends = '' OR p.poll_ends >= ?) ORDER BY p.pinned DESC, p.id DESC LIMIT 3").bind(kstDay()),
     db.prepare(`SELECT r.id, r.slug, r.rating, substr(r.body, 1, 120) AS body, r.created_at, ${authorCols} FROM reviews r JOIN users u ON u.id = r.user_id WHERE r.hidden = 0 AND r.body != '' ORDER BY r.id DESC LIMIT 6`),
     db.prepare("SELECT u.nick, u.xp, u.badge AS fb, SUM(p.pts) AS s FROM points p JOIN users u ON u.id = p.user_id WHERE p.created_at >= ? AND u.status = 'ok' GROUP BY p.user_id ORDER BY s DESC LIMIT 5").bind(monthStart),
+    db.prepare('SELECT e.id, e.kind, e.title, e.region, e.place, e.starts_at, e.max_people, e.attendee_count, e.teach FROM events e WHERE e.hidden = 0 AND e.canceled = 0 AND e.newbie = 1 AND e.starts_at >= ? ORDER BY e.starts_at LIMIT 4').bind(now),
+    db.prepare("SELECT id, name, kind, region, area FROM stores WHERE status = 'ok' ORDER BY id DESC LIMIT 6"),
   ]);
   // 맨 위 투표 하나는 보기까지 함께 보내요 (처음 화면에서 바로 투표할 수 있게)
   const first = polls.results[0];
   const poll = first ? { id: first.id, title: first.title, ...(await pollOf(env, first.id, me, first.poll_ends)) } : null;
-  return json({ ok: true, events: events.results, clubs: clubs.results, posts: posts.results, counts: counts.results[0], polls: polls.results, poll, reviews: reviews.results, top: top.results });
+  const best = await bestPosts(env, 5);
+  return json({ ok: true, events: events.results, clubs: clubs.results, posts: posts.results, counts: counts.results[0], polls: polls.results, poll, reviews: reviews.results, top: top.results, newbie: newbie.results, stores: stores.results, best });
 }
 async function mine(env, me) {
   const now = kstStamp();
-  const [posts, clubs, events] = await env.DB.batch([
+  const [posts, clubs, events, saved, past, stores, plays] = await env.DB.batch([
     env.DB.prepare('SELECT id, cat, title, created_at, comments, likes, hidden FROM posts WHERE user_id = ? ORDER BY id DESC LIMIT 50').bind(me.id),
     env.DB.prepare('SELECT c.id, c.name, c.region, c.member_count, m.role FROM club_members m JOIN clubs c ON c.id = m.club_id WHERE m.user_id = ? ORDER BY m.created_at DESC').bind(me.id),
-    env.DB.prepare('SELECT e.id, e.kind, e.title, e.starts_at, e.region, e.attendee_count, e.max_people FROM event_members m JOIN events e ON e.id = m.event_id WHERE m.user_id = ? AND e.starts_at >= ? ORDER BY e.starts_at LIMIT 30').bind(me.id, now),
+    env.DB.prepare('SELECT e.id, e.kind, e.title, e.starts_at, e.region, e.attendee_count, e.max_people, m.status FROM event_members m JOIN events e ON e.id = m.event_id WHERE m.user_id = ? AND e.starts_at >= ? ORDER BY e.starts_at LIMIT 30').bind(me.id, now),
+    env.DB.prepare('SELECT p.id, p.cat, p.title, p.created_at, p.comments, p.likes FROM post_saves s JOIN posts p ON p.id = s.post_id WHERE s.user_id = ? AND p.hidden = 0 ORDER BY s.created_at DESC LIMIT 50').bind(me.id),
+    env.DB.prepare('SELECT e.id, e.kind, e.title, e.starts_at, m.status FROM event_members m JOIN events e ON e.id = m.event_id WHERE m.user_id = ? AND e.starts_at < ? AND m.status != \'wait\' ORDER BY e.starts_at DESC LIMIT 20').bind(me.id, now),
+    env.DB.prepare('SELECT id, name, status, region FROM stores WHERE owner_id = ? ORDER BY id DESC').bind(me.id),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM plays WHERE user_id = ?').bind(me.id),
   ]);
-  return json({ ok: true, posts: posts.results, clubs: clubs.results, events: events.results });
+  return json({ ok: true, posts: posts.results, clubs: clubs.results, events: events.results, saved: saved.results, past: past.results, stores: stores.results, plays: plays.results[0].n });
 }
 
 // ---------- 주소 나누기 ----------
@@ -525,13 +721,14 @@ export async function community(request, env, route, parts, me) {
   if (route === 'my') return needMe() || mine(env, me);
 
   if (route === 'posts') {
-    if (!a && m === 'GET') return listPosts(env, url);
+    if (!a && m === 'GET') return listPosts(env, url, me);
     if (!a && m === 'POST') return needMe() || savePost(env, request, me, 0);
     if (id && !b && m === 'GET') return getPost(env, id, me);
     if (id && !b && m === 'POST') return needMe() || savePost(env, request, me, id);
     if (id && b === 'like' && m === 'POST') return needMe() || likePost(env, request, id, me);
     if (id && b === 'vote' && m === 'POST') return needMe() || vote(env, request, id, me);
     if (id && b === 'adopt' && m === 'POST') return needMe() || adopt(env, request, id, me);
+    if (id && b === 'save' && m === 'POST') return needMe() || savePostToggle(env, id, me);
     if (id && !b && m === 'DELETE') {
       if (!me) return needMe();
       const p = await env.DB.prepare('SELECT user_id FROM posts WHERE id = ?').bind(id).first();
@@ -562,6 +759,8 @@ export async function community(request, env, route, parts, me) {
     if (id && !b && m === 'POST') return needMe() || saveEvent(env, request, me, id);
     if (id && (b === 'join' || b === 'leave') && m === 'POST') return needMe() || joinEvent(env, request, id, me, b === 'join');
     if (id && b === 'manner' && m === 'POST') return needMe() || rateManner(env, request, id, me);
+    if (id && b === 'checkin' && m === 'POST') return needMe() || eventCheckin(env, request, id, me);
+    if (id && b === 'attendance' && m === 'POST') return needMe() || eventAttendance(env, request, id, me);
     if (id && !b && m === 'DELETE') {
       if (!me) return needMe();
       const e = await env.DB.prepare('SELECT user_id FROM events WHERE id = ?').bind(id).first();

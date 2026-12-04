@@ -48,13 +48,13 @@
   var md = function (day) { var p = String(day).split('-'); return Number(p[1]) + '/' + Number(p[2]); };
   var gameName = function (s) { return gamesBySlug[s] ? gamesBySlug[s].n : s; };
   var itemName = function (id) { return shopData && shopData.items[id] ? shopData.items[id].n : id; };
-  var PAGES = { '/': '처음 화면', '/games/': '게임 찾기', '/shop/': '보드게임몰', '/rules/': '보드게임 룰 모음', '/traditional/': '전통놀이', '/community/': '커뮤니티 홈', '/saved/': '저장한 게임', '/account/': '내 정보', '/about/': '룰룰 소개', '/privacy/': '개인정보처리방침', '/terms/': '이용약관', '/contact/': '제휴·문의', '/space/': '공간 운영자', '/learn/': '배우기' };
+  var PAGES = { '/': '처음 화면', '/games/': '게임 찾기', '/shop/': '보드게임몰', '/rules/': '보드게임 룰 모음', '/traditional/': '전통놀이', '/community/': '커뮤니티 홈', '/saved/': '저장한 게임', '/account/': '내 정보', '/about/': '룰룰 소개', '/privacy/': '개인정보처리방침', '/terms/': '이용약관', '/contact/': '제휴·문의', '/space/': '공간 운영자', '/learn/': '배우기', '/stores/': '매장 찾기', '/stores/view/': '매장', '/stores/apply/': '매장 등록 신청' };
   var pageName = function (p) {
     var m = String(p || '').match(/^\/games\/([a-z0-9-]+)\/$/);
     if (m) return gameName(m[1]);
     if (PAGES[p]) return PAGES[p];
     m = String(p || '').match(/^\/community\/([a-z-]+)\//);
-    if (m) return '커뮤니티 · ' + ({ board: '게시판', post: '글', clubs: '모임', club: '모임', events: '정모·번개', event: '일정', rank: '랭킹', user: '프로필', levels: '등급 안내', rules: '이용 규칙', write: '글쓰기' }[m[1]] || m[1]);
+    if (m) return '커뮤니티 · ' + ({ board: '게시판', post: '글', clubs: '모임', club: '모임', events: '정모·번개', event: '일정', rank: '랭킹', user: '프로필', levels: '등급 안내', rules: '이용 규칙', write: '글쓰기', missions: '미션', badges: '배지 도감', plays: '플레이 기록' }[m[1]] || m[1]);
     m = String(p || '').match(/^\/collections\/([a-z0-9-]+)\/$/);
     if (m) return '묶음 · ' + m[1];
     return p;
@@ -990,4 +990,321 @@
       });
     }
   });
+
+  // =====================================================================
+  // 회원·커뮤니티 관리 2: 회원, 게시판, 일정, 매장, 성장 제도, 사이트 공지·로그인
+  // =====================================================================
+  var G = window.RRG || null;
+  var lvTxt = function (xp) { if (!G) return N(xp) + '점'; var L = G.level(xp || 0); return 'Lv.' + L.lv + ' ' + esc(L.name); };
+  var VIA = { google: '구글', kakao: '카카오' };
+  var CATN2 = { free: '자유', qna: '규칙 질문', review: '게임 후기', tip: '공략·꿀팁', meetup: '모임 후기', recommend: '추천', poll: '투표', notice: '공지' };
+  var STN = { pending: '확인 대기', ok: '공개', rejected: '반려', hidden: '가림' };
+  var STK = { cafe: '보드게임카페', unmanned: '무인 카페', partyroom: '파티룸', etc: '그 밖의 공간' };
+  var sel = function (name, opts, cur) { return '<select name="' + name + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (String(cur) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'; };
+  function pagerHTML(j) {
+    var pages = Math.ceil((j.total || 0) / (j.per || 30));
+    if (pages <= 1) return '';
+    return '<nav class="pager">' + (j.page > 1 ? '<button type="button" class="btn btn-sub btn-sm" data-go="' + (j.page - 1) + '">이전</button>' : '') + '<span>' + j.page + ' / ' + pages + ' · 모두 ' + N(j.total) + '</span>' + (j.page < pages ? '<button type="button" class="btn btn-sub btn-sm" data-go="' + (j.page + 1) + '">다음</button>' : '') + '</nav>';
+  }
+  function bindGo(box, fn) { $$('[data-go]', box).forEach(function (b) { b.addEventListener('click', function () { fn(Number(b.dataset.go)); }); }); }
+  function formData(f) { var o = {}; Array.prototype.forEach.call(f.elements, function (el) { if (el.name) o[el.name] = el.type === 'checkbox' ? el.checked : el.value; }); return o; }
+
+  // ---------- 회원 ----------
+  function loadMembers(p) {
+    var st = { q: '', status: '', via: '', role: '', sort: 'new', page: 1 };
+    Promise.all([api('overview')]).then(function (r) {
+      var o = r[0];
+      if (!o.ok) { failBox(p, o); return; }
+      p.innerHTML = '<div class="kpi-grid">' + kpiCard('회원', N(o.users), '이번 주 새로 ' + N(o.users7) + '명') + kpiCard('오늘 활동', N(o.active_today), '7일 ' + N(o.active7) + '명') + kpiCard('구글 연결', N(o.google)) + kpiCard('카카오 연결', N(o.kakao)) + kpiCard('이용 제한', N(o.banned)) + '</div>' +
+        card('회원 찾기', '<form class="adm-filter" data-mf><input name="q" type="search" placeholder="닉네임이나 아이디" maxlength="30">' +
+          sel('status', [['', '정상·제한'], ['ok', '정상'], ['banned', '이용 제한'], ['deleted', '탈퇴']], '') +
+          sel('via', [['', '가입 방법 전체'], ['site', '아이디'], ['google', '구글'], ['kakao', '카카오']], '') +
+          sel('role', [['', '모든 회원'], ['staff', '운영진만']], '') +
+          sel('sort', [['new', '최근 가입'], ['last', '최근 접속'], ['xp', '점수 높은 순'], ['stars', '받은 별'], ['noshow', '불참 많은 순']], 'new') +
+          '<button class="btn btn-sub btn-sm" type="submit">찾기</button></form><div data-mlist></div>') +
+        '<div data-mdetail></div>';
+      var f = $('[data-mf]', p);
+      function list() {
+        var q = 'members?page=' + st.page + '&sort=' + st.sort + (st.q ? '&q=' + encodeURIComponent(st.q) : '') + (st.status ? '&status=' + st.status : '') + (st.via ? '&via=' + st.via : '') + (st.role ? '&role=' + st.role : '');
+        api(q).then(function (j) {
+          var box = $('[data-mlist]', p);
+          if (!j.ok) { failBox(box, j); return; }
+          box.innerHTML = tableHTML(['회원', '가입 방법', '등급·점수', '출석/불참', '상태', '최근 접속', ''], j.users.map(function (u) {
+            return ['<b>' + esc(u.nick) + '</b>' + (u.role === 'staff' ? ' <span class="badge">운영진</span>' : '') + '<br><small class="muted">' + esc(u.login) + ' · ' + esc(u.region || '지역 없음') + '</small>',
+              (u.via ? u.via.split(',').map(function (v) { return VIA[v] || v; }).join(', ') : '') + (u.haspw ? (u.via ? ' + ' : '') + '아이디' : ''),
+              { h: lvTxt(u.xp) + '<br><small>' + N(u.xp) + '점 · 별 ' + N(u.stars) + '</small>', s: u.xp },
+              { h: N(u.attended) + ' / ' + (u.noshow ? '<b class="bad">' + N(u.noshow) + '</b>' : '0'), s: u.noshow },
+              u.status === 'ok' ? '정상' : u.status === 'banned' ? '<b class="bad">제한</b>' : '탈퇴',
+              { h: esc(fmtTime(u.last_at)), s: u.last_at },
+              u.status === 'deleted' ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-mid="' + u.id + '">자세히</button>'];
+          }), { sort: true, empty: '조건에 맞는 회원이 없어요.' }) + pagerHTML(j);
+          bindGo(box, function (pg) { st.page = pg; list(); });
+          $$('[data-mid]', box).forEach(function (b) { b.addEventListener('click', function () { detail(Number(b.dataset.mid)); }); });
+        });
+      }
+      f.addEventListener('submit', function (e) { e.preventDefault(); var d = formData(f); st.q = d.q.trim(); st.status = d.status; st.via = d.via; st.role = d.role; st.sort = d.sort; st.page = 1; list(); });
+      list();
+      function detail(uid) {
+        var box = $('[data-mdetail]', p);
+        box.innerHTML = '<p class="adm-empty">불러오는 중이에요</p>';
+        api('members/' + uid).then(function (j) {
+          if (!j.ok) { failBox(box, j); return; }
+          var u = j.user, c = j.counts;
+          var badgeOpts = G ? G.BADGES.map(function (b) { return [b.key, b.name + ' (' + (G.TIERS[b.tier] || '') + ')']; }) : [];
+          var has = {}; j.badges.forEach(function (b) { has[b.badge] = 1; });
+          box.innerHTML = card(esc(u.nick) + ' 님', '<div class="adm-cols">' +
+            '<div><dl class="adm-dl"><dt>아이디</dt><dd>' + esc(u.login) + (u.haspw ? '' : ' <small class="muted">(비밀번호 없음)</small>') + '</dd><dt>가입 방법</dt><dd>' + (j.providers.map(function (x) { return VIA[x.provider]; }).join(', ') || '아이디') + '</dd>' +
+            '<dt>등급</dt><dd>' + lvTxt(u.xp) + ' · ' + N(u.xp) + '점 · 별 ' + N(u.stars) + '</dd><dt>출석</dt><dd>출석 체크 ' + N(u.checkins) + '번 · 연속 ' + N(u.streak) + '일</dd><dt>모임</dt><dd>출석 확인 ' + N(u.attended) + '번 · 불참 ' + N(u.noshow) + '번' + (u.manner_n ? ' · 매너 ' + (u.manner_sum / u.manner_n).toFixed(1) + '점(' + u.manner_n + '명)' : '') + '</dd>' +
+            '<dt>활동</dt><dd>글 ' + c.posts + ' · 댓글 ' + c.comments + ' · 후기 ' + c.reviews + ' · 플레이 기록 ' + c.plays + ' · 일정 ' + c.events + ' · 모임 ' + c.clubs + (c.flagged ? ' · <b class="bad">신고 받은 글 ' + c.flagged + '</b>' : '') + '</dd>' +
+            '<dt>가입·접속</dt><dd>' + esc(fmtTime(u.created_at)) + ' 가입 · ' + esc(fmtTime(u.last_at)) + ' 접속 · 로그인된 기기 ' + j.sessions + '</dd><dt>상태</dt><dd>' + (u.status === 'ok' ? '정상' : '이용 제한') + (u.role === 'staff' ? ' · 운영진' : '') + '</dd></dl>' +
+            '<p><a class="btn btn-ghost btn-sm" href="/community/user/?n=' + encodeURIComponent(u.nick) + '" target="_blank">프로필 열기</a></p>' +
+            '<h3 class="h3">배지 ' + j.badges.length + '개</h3><p>' + (j.badges.length ? j.badges.map(function (b) { var bb = G && G.BY[b.badge]; return '<span class="pill pill-sm">' + esc(bb ? bb.name : b.badge) + ' <button type="button" class="link-btn" data-unbadge="' + b.badge + '">빼기</button></span>'; }).join(' ') : '<span class="muted">없어요</span>') + '</p>' +
+            '<h3 class="h3">최근 점수</h3>' + tableHTML(['내용', '점수', '날짜'], j.points.map(function (x) { return [esc((j.rules[x.act] || x.act)) + (x.act === 'admin' ? ' <small class="muted">' + esc(String(x.ref).split(':').slice(2).join(':')) + '</small>' : ''), (x.pts > 0 ? '+' : '') + x.pts, md(x.day)]; }), { empty: '점수 기록이 없어요.' }) + '</div>' +
+            '<div class="adm-acts">' +
+            '<form data-act="points"><h3 class="h3">점수 주기·빼기</h3><div class="row-btns"><input name="pts" type="number" min="-1000" max="1000" placeholder="예: 20 또는 -10" required style="width:9em"><input name="why" maxlength="60" placeholder="이유 (회원에게 알림으로 보여요)" required></div><button class="btn btn-sub btn-sm" type="submit">적용</button></form>' +
+            '<form data-act="badge"><h3 class="h3">배지 주기</h3><div class="row-btns">' + sel('badge', badgeOpts.filter(function (o) { return !has[o[0]]; }), '') + '<button class="btn btn-sub btn-sm" type="submit">주기</button></div></form>' +
+            '<form data-act="notify"><h3 class="h3">알림 보내기</h3><input name="text" maxlength="160" placeholder="회원 알림함에 ‘운영팀:’으로 보여요" required><button class="btn btn-sub btn-sm" type="submit">보내기</button></form>' +
+            '<form data-act="rename"><h3 class="h3">닉네임 바꾸기</h3><div class="row-btns"><input name="nick" maxlength="12" value="' + esc(u.nick) + '" required><button class="btn btn-sub btn-sm" type="submit">바꾸기</button></div><p class="muted small">부적절한 닉네임을 정리할 때만 써 주세요.</p></form>' +
+            '<div><h3 class="h3">계정</h3><div class="row-btns">' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-role="' + (u.role === 'staff' ? '' : 'staff') + '">' + (u.role === 'staff' ? '운영진 해제' : '운영진 지정') + '</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-simple="logout">모든 기기 로그아웃</button>' +
+            (u.noshow ? '<button type="button" class="btn btn-ghost btn-sm" data-simple="clearnoshow">불참 횟수 지우기</button>' : '') +
+            '<button type="button" class="btn btn-ghost btn-sm" data-old="' + (u.status === 'banned' ? 'unban' : 'ban') + '">' + (u.status === 'banned' ? '제한 풀기' : '이용 제한') + '</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-old="reset">임시 비밀번호</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-old="delete">탈퇴 처리</button></div><p class="muted small">탈퇴 처리는 되돌릴 수 없어요. 두 번 확인해요.</p></div>' +
+            '<p class="form-msg" role="status" data-amsg></p></div></div>', '<button type="button" class="btn btn-ghost btn-sm" data-close>닫기</button>');
+          box.scrollIntoView({ block: 'start' });
+          var am = $('[data-amsg]', box);
+          var done = function (x, text) { if (!x.ok) { am.className = 'form-msg err'; am.textContent = x.message || '바꾸지 못했어요.'; return; } RS.toast(text); detail(uid); list(); };
+          $('[data-close]', box).addEventListener('click', function () { box.innerHTML = ''; });
+          $$('form[data-act]', box).forEach(function (fm) {
+            fm.addEventListener('submit', function (e) {
+              e.preventDefault();
+              var d = formData(fm); d.action = fm.dataset.act;
+              if (d.action === 'points' && !confirm(d.pts + '점을 ' + (Number(d.pts) > 0 ? '줄까요?' : '뺄까요?'))) return;
+              post('members/' + uid + '/act', d).then(function (x) { done(x, '적용했어요'); });
+            });
+          });
+          $$('[data-unbadge]', box).forEach(function (b) { b.addEventListener('click', function () { if (confirm('이 배지를 뺄까요?')) post('members/' + uid + '/act', { action: 'unbadge', badge: b.dataset.unbadge }).then(function (x) { done(x, '배지를 뺐어요'); }); }); });
+          $('[data-role]', box).addEventListener('click', function (e) { post('members/' + uid + '/act', { action: 'role', role: e.currentTarget.dataset.role }).then(function (x) { done(x, '바꿨어요'); }); });
+          $$('[data-simple]', box).forEach(function (b) { b.addEventListener('click', function () { post('members/' + uid + '/act', { action: b.dataset.simple }).then(function (x) { done(x, '처리했어요'); }); }); });
+          $$('[data-old]', box).forEach(function (b) {
+            b.addEventListener('click', function () {
+              var a = b.dataset.old;
+              if (a === 'reset' && !confirm('이 회원의 비밀번호를 임시 비밀번호로 바꿀까요? 본인 확인을 먼저 해 주세요.')) return;
+              if (a === 'delete') { if (!confirm(u.nick + ' 님을 탈퇴 처리할까요? 되돌릴 수 없어요.')) return; if (prompt('확인을 위해 닉네임을 그대로 적어 주세요.') !== u.nick) { RS.toast('닉네임이 달라서 멈췄어요'); return; } }
+              post('community/user/' + uid, { action: a }).then(function (x) {
+                if (!x.ok) { done(x); return; }
+                if (a === 'reset') { prompt('임시 비밀번호예요. 회원에게 알려 주세요.', x.temp); return; }
+                if (a === 'delete') { box.innerHTML = ''; list(); RS.toast('탈퇴 처리했어요'); return; }
+                done(x, a === 'ban' ? '이용을 제한했어요' : '제한을 풀었어요');
+              });
+            });
+          });
+        });
+      }
+    });
+  }
+
+  // ---------- 게시판 ----------
+  function loadBoards(p) {
+    var st = { kind: 'posts', q: '', status: '', cat: '', page: 1 };
+    p.innerHTML = card('게시판 관리', '<div class="row-btns" role="radiogroup" data-bk><button type="button" class="chip" role="radio" aria-checked="true" data-k="posts">글</button><button type="button" class="chip" role="radio" aria-checked="false" data-k="comments">댓글</button></div>' +
+      '<form class="adm-filter" data-bf><input name="q" type="search" placeholder="내용이나 닉네임" maxlength="30">' + sel('status', [['', '전체'], ['shown', '보이는 것'], ['hidden', '가려진 것']], '') + '<span data-catsel>' + sel('cat', [['', '말머리 전체']].concat(Object.keys(CATN2).map(function (k) { return [k, CATN2[k]]; })), '') + '</span><button class="btn btn-sub btn-sm" type="submit">찾기</button></form><div data-blist></div>');
+    var f = $('[data-bf]', p);
+    RS.radioGroup($('[data-bk]', p), function (b) { st.kind = b.dataset.k; st.page = 1; $('[data-catsel]', p).hidden = st.kind !== 'posts'; list(); });
+    f.addEventListener('submit', function (e) { e.preventDefault(); var d = formData(f); st.q = d.q.trim(); st.status = d.status; st.cat = d.cat; st.page = 1; list(); });
+    var act = function (t, id, hidden) { return '<span class="row-btns" data-bt="' + t + '" data-bi="' + id + '"><button type="button" class="btn btn-ghost btn-sm" data-bh="' + (hidden ? 0 : 1) + '">' + (hidden ? '보이기' : '가리기') + '</button><button type="button" class="btn btn-ghost btn-sm" data-brm>지우기</button></span>'; };
+    function list() {
+      var box = $('[data-blist]', p);
+      api('boards' + (st.kind === 'comments' ? '/comments' : '') + '?page=' + st.page + (st.q ? '&q=' + encodeURIComponent(st.q) : '') + (st.status ? '&status=' + st.status : '') + (st.cat && st.kind === 'posts' ? '&cat=' + st.cat : '')).then(function (j) {
+        if (!j.ok) { failBox(box, j); return; }
+        if (st.kind === 'posts') {
+          box.innerHTML = (j.cats ? '<p class="muted small">' + j.cats.map(function (c) { return esc(CATN2[c.cat] || c.cat) + ' ' + N(c.n); }).join(' · ') + '</p>' : '') + tableHTML(['글', '말머리', '반응', '신고', '쓴 사람', ''], j.rows.map(function (x) {
+            return ['<a href="/community/post/?id=' + x.id + '" target="_blank">' + esc(x.title) + '</a>' + (x.pinned ? ' <span class="badge">고정</span>' : '') + (x.hidden ? ' <span class="badge">가려짐</span>' : '') + '<br><small class="muted">' + esc(fmtTime(x.created_at)) + '</small>',
+              x.cat === 'poll' ? '투표' : sel('cat', Object.keys(CATN2).filter(function (k) { return k !== 'poll'; }).map(function (k) { return [k, CATN2[k]]; }), x.cat).replace('<select', '<select data-move="' + x.id + '"'),
+              { h: '조회 ' + N(x.views) + '<br>좋아요 ' + N(x.likes) + ' · 댓글 ' + N(x.comments) + ' · 스크랩 ' + N(x.saves), s: x.likes },
+              x.flags ? '<b class="bad">' + x.flags + '</b>' : '0', esc(x.nick),
+              act('post', x.id, x.hidden) + '<span class="row-btns" data-bpin="' + x.id + '"><button type="button" class="btn btn-ghost btn-sm" data-pv="' + (x.pinned ? 0 : 1) + '">' + (x.pinned ? '고정 풀기' : '고정') + '</button></span>'];
+          }), { sort: true, empty: '글이 없어요.' }) + pagerHTML(j);
+        } else {
+          box.innerHTML = tableHTML(['댓글', '어디에', '신고', '쓴 사람', ''], j.rows.map(function (x) {
+            return [esc(x.body || '(내용 없음)') + (x.parent_id ? ' <span class="badge">답글</span>' : '') + (x.hidden ? ' <span class="badge">가려짐</span>' : '') + '<br><small class="muted">' + esc(fmtTime(x.created_at)) + '</small>',
+              '<a href="/community/' + x.target + '/?id=' + x.target_id + '" target="_blank">' + (TARGET[x.target] || x.target) + ' ' + x.target_id + '</a>', x.flags ? '<b class="bad">' + x.flags + '</b>' : '0', esc(x.nick), act('comment', x.id, x.hidden)];
+          }), { empty: '댓글이 없어요.' }) + pagerHTML(j);
+        }
+        bindGo(box, function (pg) { st.page = pg; list(); });
+      });
+    }
+    p.addEventListener('change', function (e) {
+      var s = e.target.closest('[data-move]'); if (!s) return;
+      post('boards/move', { id: Number(s.dataset.move), cat: s.value }).then(function (j) { RS.toast(j.ok ? '말머리를 옮겼어요' : (j.message || '옮기지 못했어요')); });
+    });
+    p.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var box = b.closest('[data-bt]'), pin = b.closest('[data-bpin]');
+      if (pin) { post('community/pin', { id: Number(pin.dataset.bpin), pinned: b.dataset.pv === '1' }).then(function () { list(); }); return; }
+      if (!box) return;
+      var body = { target: box.dataset.bt, id: Number(box.dataset.bi) };
+      if (b.hasAttribute('data-bh')) { body.hidden = b.dataset.bh === '1'; post('community/hide', body).then(function (j) { RS.toast(j.ok ? (body.hidden ? '가렸어요' : '다시 보이게 했어요') : '바꾸지 못했어요'); list(); }); }
+      if (b.hasAttribute('data-brm')) {
+        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '한 번 더 누르면 지워요'; return; }
+        post('community/remove', body).then(function (j) { RS.toast(j.ok ? '지웠어요' : '지우지 못했어요'); list(); });
+      }
+    });
+    list();
+  }
+
+  // ---------- 정모·번개 ----------
+  function loadEvents(p) {
+    var st = { when: 'up', page: 1 };
+    p.innerHTML = card('정모·번개 일정', '<div class="row-btns" role="radiogroup" data-ew><button type="button" class="chip" role="radio" aria-checked="true" data-w="up">다가오는 일정</button><button type="button" class="chip" role="radio" aria-checked="false" data-w="past">지난 일정</button><button type="button" class="chip" role="radio" aria-checked="false" data-w="">전체</button></div><div data-elist></div><p class="muted small">지난 일정의 출석·불참은 여는 사람이 표시한 값이에요. 불참이 잦은 회원은 회원 메뉴에서 ‘불참 많은 순’으로 볼 수 있어요.</p>');
+    RS.radioGroup($('[data-ew]', p), function (b) { st.when = b.dataset.w; st.page = 1; list(); });
+    function list() {
+      var box = $('[data-elist]', p);
+      api('events?page=' + st.page + (st.when ? '&when=' + st.when : '')).then(function (j) {
+        if (!j.ok) { failBox(box, j); return; }
+        box.innerHTML = tableHTML(['일정', '언제·어디', '인원', '출석/불참', '연 사람', ''], j.rows.map(function (x) {
+          return [(x.kind === 'regular' ? '정모' : '번개') + ' · <a href="/community/event/?id=' + x.id + '" target="_blank">' + esc(x.title) + '</a>' + (x.newbie ? ' <span class="badge">초보 환영</span>' : '') + (x.canceled ? ' <span class="badge">취소</span>' : '') + (x.hidden ? ' <span class="badge">가려짐</span>' : ''),
+            esc(x.starts_at.replace('T', ' ')) + '<br><small class="muted">' + esc(x.region) + ' · ' + esc(x.place) + '</small>', x.attendee_count + '/' + x.max_people + (x.wait ? ' (대기 ' + x.wait + ')' : ''), x.att + ' / ' + x.ns, esc(x.nick),
+            '<span class="row-btns" data-eid="' + x.id + '"><button type="button" class="btn btn-ghost btn-sm" data-ecancel="' + (x.canceled ? 0 : 1) + '">' + (x.canceled ? '취소 되돌리기' : '취소 처리') + '</button><button type="button" class="btn btn-ghost btn-sm" data-ehide="' + (x.hidden ? 0 : 1) + '">' + (x.hidden ? '보이기' : '가리기') + '</button></span>'];
+        }), { empty: '일정이 없어요.' }) + pagerHTML(j);
+        bindGo(box, function (pg) { st.page = pg; list(); });
+        $$('[data-eid]', box).forEach(function (row) {
+          var id = Number(row.dataset.eid);
+          $$('button', row).forEach(function (b) {
+            b.addEventListener('click', function () {
+              if (b.hasAttribute('data-ecancel')) { var on = b.dataset.ecancel === '1'; if (on && !confirm('이 일정을 취소 처리할까요? 참여자에게 알림이 가요.')) return; post('events/' + id + '/cancel', { canceled: on }).then(function () { list(); }); }
+              if (b.hasAttribute('data-ehide')) post('community/hide', { target: 'event', id: id, hidden: b.dataset.ehide === '1' }).then(function () { list(); });
+            });
+          });
+        });
+      });
+    }
+    list();
+  }
+
+  // ---------- 매장 ----------
+  function storeForm(s) {
+    s = s || {};
+    var regions = ['서울', '경기', '인천', '부산', '대구', '광주', '대전', '울산', '세종', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주'];
+    return '<form class="cm-form" data-stform data-sid="' + (s.id || 'new') + '"><div class="adm-cols">' +
+      '<div><label class="field"><span>이름</span><input name="name" maxlength="30" required value="' + esc(s.name || '') + '"></label>' +
+      '<label class="field"><span>종류</span>' + sel('kind', Object.keys(STK).map(function (k) { return [k, STK[k]]; }), s.kind || 'cafe') + '</label>' +
+      '<label class="field"><span>지역</span>' + sel('region', [['', '골라 주세요']].concat(regions.map(function (r) { return [r, r]; })), s.region || '') + '</label>' +
+      '<label class="field"><span>동네·역</span><input name="area" maxlength="30" value="' + esc(s.area || '') + '"></label>' +
+      '<label class="field"><span>주소</span><input name="address" maxlength="80" value="' + esc(s.address || '') + '"></label>' +
+      '<label class="field"><span>영업 시간</span><input name="hours" maxlength="60" value="' + esc(s.hours || '') + '"></label>' +
+      '<label class="field"><span>요금</span><input name="price" maxlength="60" value="' + esc(s.price || '') + '"></label></div>' +
+      '<div><label class="field"><span>소개</span><textarea name="intro" rows="5" maxlength="1500">' + esc(s.intro || '') + '</textarea></label>' +
+      '<label class="field"><span>보유 게임 (룰룰 게임 주소 이름을 쉼표로)</span><textarea name="games" rows="3">' + esc(s.games || '') + '</textarea></label>' +
+      '<label class="field"><span>그 밖의 게임</span><textarea name="more_games" rows="2" maxlength="400">' + esc(s.more_games || '') + '</textarea></label>' +
+      '<label class="field"><span>회원 혜택</span><input name="perk" maxlength="60" value="' + esc(s.perk || '') + '"></label>' +
+      '<label class="field"><span>링크 (https)</span><input name="link" maxlength="160" value="' + esc(s.link || '') + '"></label>' +
+      (s.id ? '' : '<label class="check"><input type="checkbox" name="publish" checked><span>바로 공개하기</span></label>') + '</div></div>' +
+      '<p class="form-msg" role="status"></p><div class="row-btns"><button class="btn btn-main btn-sm" type="submit">' + (s.id ? '저장' : '등록') + '</button><button type="button" class="btn btn-ghost btn-sm" data-stclose>닫기</button></div></form>';
+  }
+  function loadStores(p) {
+    var st = { status: 'pending', q: '' };
+    function list() {
+      api('stores?status=' + st.status + (st.q ? '&q=' + encodeURIComponent(st.q) : '')).then(function (j) {
+        if (!j.ok) { failBox(p, j); return; }
+        var cnt = {}; j.counts.forEach(function (c) { cnt[c.status] = c.n; });
+        p.innerHTML = '<div class="kpi-grid">' + ['pending', 'ok', 'rejected', 'hidden'].map(function (k) { return kpiCard(STN[k], N(cnt[k] || 0)); }).join('') + '</div>' +
+          card('매장', '<div class="row-btns" role="radiogroup" data-sst>' + [['pending', '확인 대기'], ['ok', '공개'], ['rejected', '반려'], ['hidden', '가림'], ['', '전체']].map(function (o) { return '<button type="button" class="chip" role="radio" aria-checked="' + (st.status === o[0]) + '" data-s="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '<button type="button" class="btn btn-sub btn-sm" data-stnew>운영팀이 직접 등록</button></div>' +
+            '<div data-stedit></div>' +
+            tableHTML(['매장', '신청한 회원', '메모', '활동', ''], j.stores.map(function (s) {
+              return ['<a href="/stores/view/?id=' + s.id + '" target="_blank"><b>' + esc(s.name) + '</b></a> <span class="badge">' + esc(STN[s.status]) + '</span><br><small class="muted">' + esc(STK[s.kind] || '') + ' · ' + esc(s.region) + ' ' + esc(s.area) + ' · ' + esc(s.address || '주소 없음') + '</small>' + (s.link ? '<br><a class="small" href="' + esc(s.link) + '" target="_blank" rel="noopener nofollow">' + esc(s.link) + '</a>' : ''),
+                esc(s.owner_nick || '없음') + '<br><small class="muted">' + esc(fmtTime(s.created_at)) + '</small>',
+                '<small>' + esc(s.note || '') + (s.admin_memo ? '<br><b>운영 메모:</b> ' + esc(s.admin_memo) : '') + '</small>',
+                '일정 ' + s.events + ' · 기록 ' + s.plays + ' · 게임 ' + (s.games ? s.games.split(',').length : 0),
+                '<span class="row-btns" data-stid="' + s.id + '">' + (s.status !== 'ok' ? '<button type="button" class="btn btn-main btn-sm" data-sts="ok">공개</button>' : '') + (s.status !== 'rejected' ? '<button type="button" class="btn btn-ghost btn-sm" data-sts="rejected">반려</button>' : '') + (s.status !== 'hidden' ? '<button type="button" class="btn btn-ghost btn-sm" data-sts="hidden">가리기</button>' : '') + '<button type="button" class="btn btn-ghost btn-sm" data-stedit-b>고치기</button><button type="button" class="btn btn-ghost btn-sm" data-stowner>사장님 지정</button></span>'];
+            }), { empty: '이 상태의 매장이 없어요.' }) + '<p class="muted small">공개하면 신청한 회원에게 알림과 +' + (G ? G.RULES.store_ok[0] : 20) + '점, ‘매장 파트너’ 배지가 가요. 반려할 때 적은 메모는 신청한 회원에게 알림으로 보여요.</p>');
+        RS.radioGroup($('[data-sst]', p), function (b) { st.status = b.dataset.s; list(); });
+        var ed = $('[data-stedit]', p);
+        function openForm(s) {
+          ed.innerHTML = storeForm(s);
+          var f = $('[data-stform]', ed);
+          $('[data-stclose]', f).addEventListener('click', function () { ed.innerHTML = ''; });
+          f.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var d = formData(f);
+            if (d.publish) d.status = 'ok';
+            post('stores/' + f.dataset.sid, d).then(function (x) { if (!x.ok) { var m = $('.form-msg', f); m.className = 'form-msg err'; m.textContent = x.message; return; } RS.toast('저장했어요'); list(); });
+          });
+        }
+        $('[data-stnew]', p).addEventListener('click', function () { openForm(null); });
+        $$('[data-stid]', p).forEach(function (row) {
+          var id = Number(row.dataset.stid);
+          $$('[data-sts]', row).forEach(function (b) {
+            b.addEventListener('click', function () {
+              var memo = '';
+              if (b.dataset.sts === 'rejected') { memo = prompt('반려 이유를 적어 주세요. 신청한 회원에게 알림으로 보여요.', '영업 중인 매장인지 확인이 어려워요. 매장 안내 링크를 넣어 주세요.'); if (memo === null) return; }
+              post('stores/' + id, { action: 'status', status: b.dataset.sts, memo: memo }).then(function (x) { RS.toast(x.ok ? '바꿨어요' : (x.message || '바꾸지 못했어요')); list(); });
+            });
+          });
+          $('[data-stedit-b]', row).addEventListener('click', function () { api('stores/' + id).then(function (x) { if (x.ok) { openForm(x.store); ed.scrollIntoView({ block: 'start' }); } }); });
+          $('[data-stowner]', row).addEventListener('click', function () {
+            var nick = prompt('이 매장을 관리할 회원의 닉네임을 적어 주세요. 비우면 사장님 연결을 풀어요.');
+            if (nick === null) return;
+            post('stores/' + id, { action: 'owner', nick: nick.trim() }).then(function (x) { RS.toast(x.ok ? '바꿨어요' : (x.message || '바꾸지 못했어요')); list(); });
+          });
+        });
+      });
+    }
+    list();
+  }
+
+  // ---------- 성장 제도 ----------
+  function loadGrowth(p) {
+    api('growth').then(function (j) {
+      if (!j.ok) { failBox(p, j); return; }
+      var total = j.levels.reduce(function (a, l) { return a + l.n; }, 0);
+      var labels = j.daily.map(function (d) { return md(d.day); });
+      p.innerHTML = '<div class="adm-cols">' +
+        card('등급별 회원 (' + N(total) + '명)', bars(j.levels.map(function (l) { return { label: 'Lv.' + l.lv + ' ' + esc(l.name) + ' <small class="muted">' + l.min + '점~</small>', v: l.n }; }), N, { share: true })) +
+        card('지난 30일 점수를 받은 일', tableHTML(['활동', '횟수', '회원', '점수'], j.acts.map(function (a) { return [esc(a.label), N(a.n), N(a.users), N(a.pts)]; }), { sort: true })) + '</div>' +
+        card('날마다 점수를 받은 회원', j.daily.length ? lineChart(labels, [{ name: '활동한 회원', values: j.daily.map(function (d) { return d.users; }) }]) : empty()) +
+        card('배지별 받은 회원', tableHTML(['배지', '등급', '조건', '받은 회원'], j.badges.map(function (b) { return [esc(b.name), (G && G.TIERS[b.tier]) || '', '<small>' + esc(b.desc) + '</small>', { h: N(b.n), s: b.n }]; }), { sort: true })) +
+        '<div class="adm-cols">' + card('오늘·이번 주·이달 미션', '<p><b>오늘</b> ' + j.missions.today.map(esc).join(' / ') + '</p><p><b>이번 주 (' + md(j.missions.weekFrom) + '~' + md(j.missions.weekTo) + ')</b> ' + j.missions.week.map(esc).join(' / ') + '</p><p><b>이달의 빙고</b></p><div class="bingo bingo-sm">' + j.missions.bingo.map(function (x) { return '<div class="bingo-cell"><b>' + esc(x) + '</b></div>'; }).join('') + '</div><p class="muted small">미션은 날짜로 자동으로 정해져서 모든 회원에게 같아요. 미션 종류와 점수는 server/growth-data.js에서 바꿀 수 있어요.</p>') +
+        card('점수표', tableHTML(['활동', '점수', '하루 한도'], j.rules.map(function (r) { return [esc(r.label) + ' <small class="muted">' + r.act + '</small>', r.pts ? '+' + r.pts : '직접', r.cap || '없음']; }))) + '</div>';
+    });
+  }
+
+  // ---------- 사이트 공지·로그인 ----------
+  function loadSite(p) {
+    api('site').then(function (j) {
+      if (!j.ok) { failBox(p, j); return; }
+      var b = j.banner || {};
+      var row = function (on, label) { return on ? '<span class="badge ok">켜짐</span>' : '<span class="badge">' + (label || '꺼짐') + '</span>'; };
+      p.innerHTML = card('사이트 위쪽 공지 띠', '<form class="cm-form" data-bn><p class="muted small">모든 페이지 맨 위에 한 줄로 보여요. 방문자가 닫으면 그 브라우저에서는 다시 보이지 않아요. 비우고 저장하면 내려가요.</p>' +
+        '<label class="field"><span>문구 (90자까지)</span><input name="text" maxlength="90" value="' + esc(b.text || '') + '" placeholder="예: 12월 연말 번개 주간! 번개를 열면 미션 점수가 두 배예요."></label>' +
+        '<div class="adm-cols"><label class="field"><span>누르면 갈 곳 (선택)</span><input name="link" maxlength="160" value="' + esc(b.link || '') + '" placeholder="/community/events/"></label>' +
+        '<label class="field"><span>마지막 날 (선택)</span><input name="until" type="date" value="' + esc(b.until || '') + '"></label>' +
+        '<label class="field"><span>색</span>' + sel('tone', [['info', '기본 (파랑)'], ['event', '이벤트 (코랄)'], ['warn', '알림 (노랑)']], b.tone || 'info') + '</label></div>' +
+        '<p class="form-msg" role="status"></p><button class="btn btn-main btn-sm" type="submit">저장</button></form>') +
+        card('회원 전체 알림', '<form class="cm-form" data-na><p class="muted small">최근 90일 안에 로그인한 회원의 알림함에 ‘운영팀:’으로 보내요. 하루에 한 번만 보낼 수 있어요.</p><label class="field"><span>내용</span><input name="text" maxlength="160" required></label><label class="field"><span>링크 (선택)</span><input name="link" maxlength="160" placeholder="/community/missions/"></label><p class="form-msg" role="status"></p><button class="btn btn-sub btn-sm" type="submit">보내기</button></form>') +
+        card('구글·카카오 로그인 설정', '<table class="tbl"><tbody><tr><td>구글</td><td>' + row(j.keys.google, '키 없음') + '</td><td><small>GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET</small></td></tr><tr><td>카카오</td><td>' + row(j.keys.kakao, '키 없음') + '</td><td><small>KAKAO_REST_KEY' + (j.keys.kakaoSecret ? ', KAKAO_CLIENT_SECRET 있음' : ' (KAKAO_CLIENT_SECRET는 카카오 앱에서 켰을 때만)') + '</small></td></tr></tbody></table>' +
+          '<h3 class="h3">구글 (Google Cloud Console)</h3><ol class="list small"><li>API 및 서비스 → OAuth 동의 화면에서 앱 이름 ‘룰룰’, 범위는 openid와 profile만 고르기</li><li>사용자 인증 정보 → OAuth 클라이언트 ID 만들기 → 웹 애플리케이션</li><li>승인된 리디렉션 URI에 아래 주소 넣기<br><code>' + esc(j.redirects.google) + '</code></li><li>받은 클라이언트 ID와 보안 비밀을 Cloudflare → rulerule → 설정 → 변수 및 비밀에 넣고 다시 배포</li></ol>' +
+          '<h3 class="h3">카카오 (Kakao Developers)</h3><ol class="list small"><li>내 애플리케이션 → 앱 만들기 → 앱 키의 ‘REST API 키’ 확인</li><li>카카오 로그인 켜기, Redirect URI에 아래 주소 넣기<br><code>' + esc(j.redirects.kakao) + '</code></li><li>동의 항목은 닉네임만 ‘선택 동의’로 (이메일은 받지 않아요)</li><li>플랫폼 → Web 사이트 도메인에 <code>' + esc(j.origin) + '</code> 넣기</li><li>REST API 키를 Cloudflare 비밀 값 KAKAO_REST_KEY로 넣고 다시 배포</li></ol>' +
+          '<p class="muted small">키가 없으면 로그인 화면의 구글·카카오 버튼은 ‘준비 중’으로 보이고, 아이디 가입은 그대로 돼요.</p>');
+      var bn = $('[data-bn]', p);
+      bn.addEventListener('submit', function (e) { e.preventDefault(); post('site/banner', formData(bn)).then(function (x) { var m = $('.form-msg', bn); m.className = 'form-msg' + (x.ok ? ' ok' : ' err'); m.textContent = x.ok ? '저장했어요. 방문자에게는 10분 안에 반영돼요.' : x.message; }); });
+      var na = $('[data-na]', p);
+      na.addEventListener('submit', function (e) { e.preventDefault(); if (!confirm('최근 회원 모두에게 알림을 보낼까요?')) return; post('site/notify-all', formData(na)).then(function (x) { var m = $('.form-msg', na); m.className = 'form-msg' + (x.ok ? ' ok' : ' err'); m.textContent = x.ok ? N(x.sent) + '명에게 보냈어요.' : x.message; }); });
+    });
+  }
+
+  ROUTES.members = ['회원', '회원·커뮤니티', loadMembers];
+  ROUTES.boards = ['게시판', '회원·커뮤니티', loadBoards];
+  ROUTES.events = ['정모·번개', '회원·커뮤니티', loadEvents];
+  ROUTES.stores = ['매장', '회원·커뮤니티', loadStores];
+  ROUTES.growth = ['성장 제도', '회원·커뮤니티', loadGrowth];
+  ROUTES.site = ['사이트 공지·로그인', '설정', loadSite];
+  ROUTES.community[0] = '신고·공지';
+  var oldCounts = refreshCounts;
+  refreshCounts = function () {
+    oldCounts();
+    api('overview').then(function (j) { var el = $('[data-count="stores"]', root); if (el && j.ok) { el.textContent = j.stores_pending; el.hidden = !j.stores_pending; } });
+  };
 })();

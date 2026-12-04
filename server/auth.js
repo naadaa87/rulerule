@@ -1,6 +1,7 @@
 // 회원: 가입, 로그인, 로그아웃, 내 정보
 import { json, fail, readBody, clip, oneLine, nowIso, randomToken, sha256Hex, b64u, unb64u, ipHashOf, tooMany, logAction, REGIONS } from './util.js';
 import { grow } from './growth.js';
+import { oauth, PROVIDERS, socialConfig } from './oauth.js';
 
 const COOKIE = 'rr_sid';
 const DAYS = 30;
@@ -42,16 +43,16 @@ export async function currentUser(request, env) {
   const token = readCookie(request, COOKIE);
   if (!token || token.length > 80) return null;
   const th = await sha256Hex(token);
-  const row = await env.DB.prepare(`SELECT u.id, u.login, u.nick, u.region, u.bio, u.status, u.xp, u.stars, u.badge, u.last_checkin, u.streak, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?`).bind(th).first();
+  const row = await env.DB.prepare(`SELECT u.id, u.login, u.nick, u.region, u.bio, u.status, u.role, u.xp, u.stars, u.badge, u.last_checkin, u.streak, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?`).bind(th).first();
   if (!row || row.status !== 'ok' || row.expires_at < nowIso()) return null;
   // 15일 안에 끝나면 30일로 늘려요
   if (new Date(row.expires_at) - Date.now() < 15 * 86400e3) {
     await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token = ?').bind(new Date(Date.now() + DAYS * 86400e3).toISOString(), th).run();
   }
-  return { id: row.id, login: row.login, nick: row.nick, region: row.region, bio: row.bio, xp: row.xp || 0, stars: row.stars || 0, badge: row.badge || '', last_checkin: row.last_checkin || '', streak: row.streak || 0 };
+  return { id: row.id, login: row.login, nick: row.nick, region: row.region, bio: row.bio, role: row.role || '', xp: row.xp || 0, stars: row.stars || 0, badge: row.badge || '', last_checkin: row.last_checkin || '', streak: row.streak || 0 };
 }
 
-async function startSession(env, userId) {
+export async function startSession(env, userId) {
   const token = randomToken(32);
   const th = await sha256Hex(token);
   await env.DB.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
@@ -65,12 +66,21 @@ export const checkLogin = (s) => /^[a-z0-9_]{4,20}$/.test(s);
 export const checkNick = (s) => /^[가-힣a-zA-Z0-9_]{2,12}$/.test(s) && !RESERVED.test(s);
 const checkPw = (s) => typeof s === 'string' && s.length >= 8 && s.length <= 64 && /[A-Za-z]/.test(s) && /[0-9]/.test(s);
 
-export const publicUser = (u) => (u ? { id: u.id, login: u.login, nick: u.nick, region: u.region, bio: u.bio, xp: u.xp || 0, stars: u.stars || 0, badge: u.badge || '' } : null);
+export const publicUser = (u) => (u ? { id: u.id, login: u.login, nick: u.nick, region: u.region, bio: u.bio, role: u.role || '', xp: u.xp || 0, stars: u.stars || 0, badge: u.badge || '' } : null);
+
+// 로그인 방법 (화면의 '계정 연결'에 써요)
+export async function loginMethods(env, uid) {
+  const { results } = await env.DB.prepare('SELECT provider, created_at FROM identities WHERE user_id = ?').bind(uid).all();
+  const u = await env.DB.prepare('SELECT pw FROM users WHERE id = ?').bind(uid).first();
+  return { providers: results.map((r) => r.provider), haspw: !!(u && u.pw) };
+}
 
 export async function auth(request, env, parts, me) {
   const action = parts[0];
   secureFlag = new URL(request.url).protocol === 'https:';
   const ipk = await ipHashOf(request);
+  if (action === 'oauth') return await oauth(request, env, parts.slice(1), me, { startSession, checkNick, grow, publicUser });
+  if (action === 'config' && request.method === 'GET') return json({ ok: true, social: socialConfig(env, request) });
 
   if (action === 'signup' && request.method === 'POST') {
     const b = await readBody(request, 3000);
@@ -104,8 +114,8 @@ export async function auth(request, env, parts, me) {
     if (await tooMany(env.DB, ipk, 'login-fail', 10, 15) || await tooMany(env.DB, 'u:' + login, 'login-fail', 8, 15)) {
       return fail('로그인에 여러 번 실패했어요. 15분 뒤에 다시 해 주세요.', 429);
     }
-    const u = checkLogin(login) ? await env.DB.prepare('SELECT id, login, nick, region, bio, pw, status FROM users WHERE login = ?').bind(login).first() : null;
-    const okPw = u ? await checkPassword(env, String(b.password || ''), u.pw) : false;
+    const u = checkLogin(login) ? await env.DB.prepare('SELECT id, login, nick, region, bio, role, pw, status FROM users WHERE login = ?').bind(login).first() : null;
+    const okPw = u && u.pw ? await checkPassword(env, String(b.password || ''), u.pw) : false;
     if (!u || !okPw) {
       await logAction(env.DB, ipk, 'login-fail');
       await logAction(env.DB, 'u:' + login, 'login-fail');
@@ -152,7 +162,8 @@ export async function auth(request, env, parts, me) {
     const b = await readBody(request, 1000);
     if (!b) return fail('보낸 내용을 읽지 못했어요.');
     const u = await env.DB.prepare('SELECT pw FROM users WHERE id = ?').bind(me.id).first();
-    if (!u || !(await checkPassword(env, String(b.current || ''), u.pw))) return fail('지금 비밀번호가 맞지 않아요.', 401);
+    // 구글·카카오로만 가입한 분은 지금 비밀번호 없이 새로 만들 수 있어요
+    if (!u || (u.pw && !(await checkPassword(env, String(b.current || ''), u.pw)))) return fail('지금 비밀번호가 맞지 않아요.', 401);
     if (!checkPw(b.next)) return fail('새 비밀번호는 영문과 숫자를 섞어 8자 이상으로 정해 주세요.');
     await env.DB.prepare('UPDATE users SET pw = ? WHERE id = ?').bind(await hashPassword(env, b.next), me.id).run();
     await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(me.id).run();
@@ -163,7 +174,10 @@ export async function auth(request, env, parts, me) {
   if (action === 'delete' && request.method === 'POST') {
     const b = await readBody(request, 1000);
     const u = await env.DB.prepare('SELECT pw FROM users WHERE id = ?').bind(me.id).first();
-    if (!b || !u || !(await checkPassword(env, String(b.password || ''), u.pw))) return fail('비밀번호가 맞지 않아요.', 401);
+    if (!b || !u) return fail('보낸 내용을 읽지 못했어요.');
+    if (u.pw ? !(await checkPassword(env, String(b.password || ''), u.pw)) : String(b.confirm || '').trim() !== '탈퇴') {
+      return fail(u.pw ? '비밀번호가 맞지 않아요.' : '확인 칸에 ‘탈퇴’라고 적어 주세요.', 401);
+    }
     await deleteUser(env, me.id);
     return json({ ok: true }, 200, { 'set-cookie': cookieOf('', 0) });
   }
@@ -192,7 +206,12 @@ export async function deleteUser(env, id) {
     db.prepare('DELETE FROM user_badges WHERE user_id = ?').bind(id),
     db.prepare('DELETE FROM points WHERE user_id = ?').bind(id),
     db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
-    db.prepare(`UPDATE users SET login = ?, nick = ?, pw = '', region = '', bio = '', status = 'deleted', xp = 0, stars = 0, badge = '', streak = 0, last_checkin = '' WHERE id = ?`).bind(`deleted_${id}`, `탈퇴한회원${id}`, id),
+    db.prepare('DELETE FROM identities WHERE user_id = ?').bind(id),
+    db.prepare('UPDATE posts SET saves = saves - 1 WHERE id IN (SELECT post_id FROM post_saves WHERE user_id = ?)').bind(id),
+    db.prepare('DELETE FROM post_saves WHERE user_id = ?').bind(id),
+    db.prepare('DELETE FROM plays WHERE user_id = ?').bind(id),
+    db.prepare("UPDATE stores SET owner_id = 0 WHERE owner_id = ?").bind(id),
+    db.prepare(`UPDATE users SET login = ?, nick = ?, pw = '', region = '', bio = '', status = 'deleted', role = '', xp = 0, stars = 0, badge = '', streak = 0, last_checkin = '' WHERE id = ?`).bind(`deleted_${id}`, `탈퇴한회원${id}`, id),
   ]);
 }
 
@@ -211,6 +230,7 @@ export async function deleteEvent(env, eventId) {
   await db.batch([
     db.prepare("DELETE FROM comments WHERE target = 'event' AND target_id = ?").bind(eventId),
     db.prepare('DELETE FROM event_members WHERE event_id = ?').bind(eventId),
+    db.prepare('UPDATE plays SET event_id = 0 WHERE event_id = ?').bind(eventId),
     db.prepare('DELETE FROM events WHERE id = ?').bind(eventId),
   ]);
 }
@@ -219,6 +239,7 @@ export async function deletePost(env, postId) {
   await db.batch([
     db.prepare("DELETE FROM comments WHERE target = 'post' AND target_id = ?").bind(postId),
     db.prepare('DELETE FROM post_likes WHERE post_id = ?').bind(postId),
+    db.prepare('DELETE FROM post_saves WHERE post_id = ?').bind(postId),
     db.prepare('DELETE FROM poll_options WHERE post_id = ?').bind(postId),
     db.prepare('DELETE FROM poll_votes WHERE post_id = ?').bind(postId),
     db.prepare('DELETE FROM posts WHERE id = ?').bind(postId),

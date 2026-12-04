@@ -13,6 +13,7 @@ const CORE = [
   '/assets/js/table.js?v=' + VERSION,
   '/assets/js/growth.js?v=' + VERSION,
   '/assets/js/social.js?v=' + VERSION,
+  '/assets/js/quest.js?v=' + VERSION,
   '/assets/img/favicon.svg',
   '/assets/img/icon-192.png',
 ];
@@ -60,7 +61,7 @@ self.addEventListener('fetch', (e) => {
     if (/(^|\.)cdn\.jsdelivr\.net$|^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) e.respondWith(cacheFirst(req, FONTS));
     return;
   }
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin') || url.pathname.startsWith('/go/') || url.pathname.startsWith('/account')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin') || url.pathname.startsWith('/go/') || url.pathname.startsWith('/account') || url.pathname.startsWith('/stores/apply')) return;
   if (req.mode === 'navigate' || url.pathname === '/data/games.json') {
     e.respondWith(networkFirst(req));
     return;

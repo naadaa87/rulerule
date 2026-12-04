@@ -13,10 +13,17 @@
 // - 비밀 값: ADMIN_PASSWORD (필수)
 // - 선택: COUPANG_ACCESS_KEY, COUPANG_SECRET_KEY (쿠팡 파트너스 링크 자동 만들기)
 // - 선택: INQUIRY_WEBHOOK_URL (새 문의 알림), AUTH_PEPPER, PBKDF2_ITER
+// - 선택: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (구글로 가입), KAKAO_REST_KEY, KAKAO_CLIENT_SECRET (카카오로 가입)
+// - 미션·빙고·오늘의 퀴즈: /api/missions, /api/quiz  · 플레이 기록: /api/plays  · 매장: /api/stores  · 사이트 공지·설정: /api/site
 // 표는 처음 쓸 때 자동으로 만들어져요.
 
 import { json, fail, readBody, clip, kstDay, sha256Hex, sameSecret, sameOrigin, ensureSchema, assetJSON, ipHashOf } from '../../server/util.js';
-import { auth, currentUser, publicUser } from '../../server/auth.js';
+import { auth, currentUser, publicUser, loginMethods } from '../../server/auth.js';
+import { missionsState, quiz } from '../../server/missions.js';
+import { stores } from '../../server/stores.js';
+import { plays } from '../../server/plays.js';
+import { socialConfig } from '../../server/oauth.js';
+import { getSetting } from '../../server/util.js';
 import { community } from '../../server/community.js';
 import { contact } from '../../server/contact.js';
 import { admin } from '../../server/admin.js';
@@ -78,7 +85,7 @@ async function postEvent(request, env) {
 }
 
 const COMMUNITY = new Set(['community', 'posts', 'clubs', 'events', 'comments', 'flag', 'my']);
-const SOCIAL = new Set(['games', 'reviews', 'checkin', 'growth', 'sync', 'users', 'rank', 'notes']);
+const SOCIAL = new Set(['games', 'reviews', 'checkin', 'growth', 'sync', 'users', 'rank', 'notes', 'badges']);
 
 export async function onRequest(context) {
   const { request, env, params } = context;
@@ -107,8 +114,18 @@ export async function onRequest(context) {
       if (!me) return json({ ok: true, user: null });
       const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM notes WHERE user_id = ? AND read = 0').bind(me.id).first();
       const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-      return json({ ok: true, user: { ...publicUser(me), level: levelInfo(me.xp), unread: n ? n.n : 0, checked: me.last_checkin === today, streak: me.streak } });
+      const lm = await loginMethods(env, me.id);
+      return json({ ok: true, user: { ...publicUser(me), level: levelInfo(me.xp), unread: n ? n.n : 0, checked: me.last_checkin === today, streak: me.streak, ...lm } });
     }
+    if (route === 'site' && request.method === 'GET') {
+      const banner = await getSetting(env.DB, 'site_banner', null);
+      const live = banner && banner.text && (!banner.until || banner.until >= kstDay()) ? banner : null;
+      return json({ ok: true, banner: live, social: socialConfig(env, request) }, 200, { 'cache-control': 'public, max-age=60' });
+    }
+    if (route === 'missions' && request.method === 'GET') return await missionsState(env, request, me);
+    if (route === 'quiz') return await quiz(request, env, me);
+    if (route === 'stores') return await stores(request, env, parts.slice(1), me);
+    if (route === 'plays') return await plays(request, env, parts.slice(1), me);
     if (route === 'auth') return await auth(request, env, parts.slice(1), me);
     if (COMMUNITY.has(route)) return await community(request, env, route, parts.slice(1), me);
     if (SOCIAL.has(route)) return await social(request, env, route, parts.slice(1), me);

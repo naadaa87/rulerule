@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VISUALS, frameSVG } from '../src/visual/index.mjs';
-import { LEVELS as GROW_LEVELS, RULES as GROW_RULES, BADGES as GROW_BADGES, levelOf, glyph, emblemSVG, badgeSVG } from '../server/growth-data.js';
+import { LEVELS as GROW_LEVELS, RULES as GROW_RULES, BADGES as GROW_BADGES, TIERS as GROW_TIERS, DAY_FIXED, DAY_POOL, WEEK_POOL, BINGO as GROW_BINGO, levelOf, glyph, emblemSVG, badgeSVG } from '../server/growth-data.js';
 import { makeFun } from './fun.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -175,6 +175,11 @@ const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden=
 <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4.5M12 16.5V21M3 12h4.5M16.5 12H21M6 6l2.8 2.8M15.2 15.2 18 18M18 6l-2.8 2.8M8.8 15.2 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5zM12 6v13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 <symbol id="i-poll" viewBox="0 0 24 24"><path d="M5 20V12M10 20V5M15 20v-6M20 20V9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+<symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m13.5 6.5 4 4" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-store" viewBox="0 0 24 24"><path d="M4 9.5 5.5 4h13L20 9.5M4 9.5h16M4 9.5c0 1.5 1.2 2.5 2.7 2.5s2.6-1 2.6-2.5c0 1.5 1.2 2.5 2.7 2.5s2.7-1 2.7-2.5c0 1.5 1.1 2.5 2.6 2.5S20 11 20 9.5M5.5 12v8h13v-8M10 20v-5h4v5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </defs></svg>`;
 
@@ -337,6 +342,8 @@ function footer() {
 <a href="/quiz/">상식 퀴즈</a>
 <a href="/plan/">모임 게임 짜기</a>
 <a href="/chart/">룰룰 차트</a>
+<a href="/community/missions/">오늘의 미션·퀴즈</a>
+<a href="/stores/">보드게임카페·매장</a>
 <a href="/learn/">처음이라면</a>
 <a href="/shop/">보드게임몰</a>
 <a href="/community/">커뮤니티</a>
@@ -438,6 +445,7 @@ ${reportDialog()}
 <script src="/assets/js/app.js?v=${BUILD}" defer></script>
 <script src="/assets/js/growth.js?v=${BUILD}" defer></script>
 <script src="/assets/js/social.js?v=${BUILD}" defer></script>
+<script src="/assets/js/quest.js?v=${BUILD}" defer></script>
 ${scripts.map((s) => `<script src="/assets/js/${s}?v=${BUILD}" defer></script>`).join('\n')}
 <script defer src="https://choisijun.com/k1.js" integrity="sha384-E7Xl7wiU1vNu5AUY41kJB1uV52L+UEvqwYRzRj4zdaBGAeyRfCll926ETRo39Jm6" crossorigin="anonymous"></script>
 </body>
@@ -725,6 +733,10 @@ ${FUN.gameStoryBox(g)}
 <div class="sec-row"><h2 class="h2" id="rv-title" style="margin:0">${esc(seo.n)} 후기와 별점</h2><a class="more-link" href="/community/levels/">후기를 쓰면 +${GROW_RULES.review[0] + GROW_RULES.rate[0]}점</a></div>
 <div data-rv-body><div class="live-skel"></div></div>
 </section>
+<section class="game-meet" data-meet="${g.slug}" hidden aria-labelledby="meet-title">
+<div class="sec-row"><h2 class="h2" id="meet-title" style="margin:0">${esc(seo.n)} 같이 하기</h2><a class="more-link" href="/community/events/?game=${g.slug}">정모·번개 보기</a></div>
+<div data-meet-body></div>
+</section>
 <section class="game-talk" data-talk="${g.slug}" hidden>
 <div class="sec-row"><h2 class="h2" style="margin:0">${esc(seo.n)} 이야기</h2><a class="more-link" href="/community/board/?game=${g.slug}">게시판에서 더 보기</a></div>
 <ul class="plist" data-talk-list></ul>
@@ -827,7 +839,7 @@ function homePage() {
   const colBy = Object.fromEntries(content.collections.map((c) => [c.slug, c]));
   const sel = (key, label, opts) => `<label class="sel-pill"><span class="sr">${label}</span><select data-hf="${key}" aria-label="${label}">${opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
   const lvStrip = GROW_LEVELS.map((l) => `<li>${emblemSVG(levelOf(l.min, GROW_LEVELS), 54, glyph)}<b>${esc(l.name)}</b><small>${l.min}점</small></li>`).join('');
-  const pts = [['review', '후기 쓰기'], ['rate', '별점 남기기'], ['adopted', '답변 채택'], ['post', '글쓰기'], ['checkin', '출석 체크'], ['join', '정모 참여']].map(([k, l]) => `<span>${l}<b>+${GROW_RULES[k][0]}</b></span>`).join('');
+  const pts = [['review', '후기 쓰기'], ['adopted', '답변 채택'], ['attend', '정모 출석'], ['playlog', '플레이 기록'], ['mission_day', '오늘의 미션 완료'], ['bingo_line', '빙고 한 줄']].map(([k, l]) => `<span>${l}<b>+${GROW_RULES[k][0]}</b></span>`).join('');
   const body = `<section class="hero-pop">
 <div class="wrap hero-pop-grid">
 <div class="hero-copy">
@@ -904,6 +916,7 @@ ${pic('dice-search', '', '')}
 <p class="sec-lead">후기를 쓰고, 규칙 질문에 답하고, 정모에 나가면 점수가 쌓여요. ‘첫 판’에서 시작해 ‘룰룰 레전드’까지 열 단계, 배지는 ${GROW_BADGES.length}가지예요.</p>
 <ol class="lv-strip">${lvStrip}</ol>
 <div class="grow-points">${pts}</div>
+<div class="home-quest" data-home-quest hidden><div><b>${icon('i-target')}오늘의 미션</b><span class="muted small" data-hq-state></span></div><ul class="mini-ms" data-hq-list></ul><a class="more-link" href="/community/missions/">미션·빙고·오늘의 룰 퀴즈</a></div>
 <div class="row-btns"><a class="btn btn-main" href="/account/?mode=signup">회원가입하고 시작하기</a><a class="btn btn-sub" href="/community/levels/">등급과 배지 보기</a></div>
 </div>
 </section>
@@ -1567,11 +1580,11 @@ ${SHOP.searchWidget ? `<div class="cp-search"><iframe src="${esc(SHOP.searchWidg
 
 // ---------- 페이지: 커뮤니티 ----------
 const REGIONS = ['서울', '경기', '인천', '부산', '대구', '광주', '대전', '울산', '세종', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주', '온라인'];
-const POST_CATS = { free: '자유', qna: '규칙 질문', review: '게임 후기', recommend: '추천해 주세요', poll: '투표', notice: '공지' };
-const cmTabs = (cur) => `<nav class="cm-tabs" aria-label="커뮤니티 메뉴">${[['/community/', '홈'], ['/community/board/', '게시판'], ['/community/events/', '정모·번개'], ['/community/clubs/', '모임'], ['/community/rank/', '랭킹'], ['/community/levels/', '등급 안내']].map(([h, l]) => `<a href="${h}"${cur === h ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
-const cmData = `<script type="application/json" id="cm-data">${JSON.stringify({ regions: REGIONS, cats: POST_CATS, userCats: ['free', 'qna', 'review', 'recommend', 'poll'] })}</script>`;
+const POST_CATS = { free: '자유', qna: '규칙 질문', review: '게임 후기', tip: '공략·꿀팁', meetup: '모임 후기', recommend: '추천해 주세요', poll: '투표', notice: '공지' };
+const cmTabs = (cur) => `<nav class="cm-tabs" aria-label="커뮤니티 메뉴">${[['/community/', '홈'], ['/community/board/', '게시판'], ['/community/events/', '정모·번개'], ['/community/clubs/', '모임'], ['/community/missions/', '미션'], ['/community/rank/', '랭킹'], ['/stores/', '매장'], ['/community/levels/', '등급·배지']].map(([h, l]) => `<a href="${h}"${cur === h ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+const cmData = `<script type="application/json" id="cm-data">${JSON.stringify({ regions: REGIONS, cats: POST_CATS, userCats: ['free', 'qna', 'review', 'tip', 'meetup', 'recommend', 'poll'] })}</script>`;
 const NOJS = '<noscript><p class="notice">커뮤니티는 자바스크립트를 켜야 쓸 수 있어요.</p></noscript>';
-function cmPage({ p, title, h1, lead, kind, desc, noindex = false, side = '' }) {
+function cmPage({ p, title, h1, lead, kind, desc, noindex = false, side = '', inner = '', jsonld = null }) {
   const body = `<section class="page-head cm-head">
 <div class="wrap">
 ${cmTabs(p)}
@@ -1581,11 +1594,11 @@ ${lead ? `<p class="page-lead">${lead}</p>` : ''}
 </section>
 <section class="wrap cm" data-cm="${kind}">
 ${NOJS}
-<div class="cm-body" data-cm-body><p class="muted cm-loading">불러오는 중이에요</p></div>
+<div class="cm-body" data-cm-body>${inner || '<p class="muted cm-loading">불러오는 중이에요</p>'}</div>
 ${side}
 </section>
 ${cmData}`;
-  return layout({ title: `${title} - ${cfg.siteName}`, description: desc || lead.replace(/<[^>]+>/g, ''), path: p, body, scripts: ['community.js'], noindex });
+  return layout({ title: `${title} - ${cfg.siteName}`, description: desc || lead.replace(/<[^>]+>/g, ''), path: p, body, scripts: ['community.js'], noindex, jsonld });
 }
 const SAFETY = `<aside class="tip-box cm-safety">
 <h2 class="h2">처음 만나는 모임이라면</h2>
@@ -1607,9 +1620,47 @@ const communityPages = () => [
   ['community/post/index.html', cmPage({ p: '/community/post/', kind: 'post', title: '게시글', h1: '', lead: '', noindex: true })],
   ['community/write/index.html', cmPage({ p: '/community/write/', kind: 'write', title: '글쓰기', h1: '', lead: '', noindex: true })],
   ['account/index.html', cmPage({ p: '/account/', kind: 'account', title: '로그인·회원가입', h1: '', lead: '', noindex: true })],
-  ['community/rank/index.html', cmPage({ p: '/community/rank/', kind: 'rank', title: '보드게임 커뮤니티 랭킹', h1: '룰룰 랭킹', lead: '이달에 가장 열심히 활동한 사람, 받은 별이 많은 사람, 후기를 많이 쓴 사람, 규칙 질문을 많이 해결한 사람이에요.', desc: '룰룰 커뮤니티의 이달의 활동왕, 누적 등급 순위, 후기왕, 규칙 해결사 순위를 볼 수 있어요.' })],
+  ['community/rank/index.html', cmPage({ p: '/community/rank/', kind: 'rank', title: '보드게임 커뮤니티 랭킹', h1: '룰룰 랭킹', lead: '이번 주와 이달의 활동왕, 우리 지역 순위, 정모 출석왕과 기록왕, 지난달 명예의 전당까지 모았어요.', desc: '룰룰 보드게임 커뮤니티의 이번 주·이달 활동왕, 지역별 순위, 누적 등급 순위, 출석왕, 기록왕, 후기왕, 규칙 해결사 순위를 볼 수 있어요.' })],
   ['community/user/index.html', cmPage({ p: '/community/user/', kind: 'user', title: '회원 프로필', h1: '', lead: '', noindex: true })],
+  ['community/missions/index.html', cmPage({ p: '/community/missions/', kind: 'missions', title: '오늘의 미션·룰 퀴즈·이달의 빙고', h1: '오늘의 미션', lead: '매일 바뀌는 미션 세 개, 이번 주 도전, 이달의 빙고, 그리고 하루 세 문제 룰 퀴즈예요. 하나씩 하다 보면 점수가 쌓이고 등급이 올라가요.', desc: '룰룰의 오늘의 미션, 이번 주 도전, 이달의 빙고, 매일 바뀌는 보드게임 룰 퀴즈 세 문제로 점수를 모아 보세요.', side: MISSION_GUIDE })],
+  ['community/plays/index.html', cmPage({ p: '/community/plays/', kind: 'plays', title: '보드게임 플레이 기록', h1: '플레이 기록', lead: '언제, 몇 명이서, 어떻게 끝났는지 짧게 남기는 보드게임 일기예요. 남긴 기록은 내 프로필과 게임 페이지에 모여요.', desc: '보드게임을 한 날짜, 인원, 결과를 기록하고 다른 사람들이 요즘 어떤 게임을 하는지 볼 수 있어요.' })],
+  ['stores/index.html', cmPage({ p: '/stores/', kind: 'stores', title: '보드게임카페·게임 파티룸 찾기', h1: '룰룰 매장', lead: '룰룰에 등록된 보드게임카페, 무인 보드게임카페, 게임 파티룸이에요. 보유 게임으로 찾고, 매장에서 열리는 번개에 참여해 보세요.', desc: '지역별 보드게임카페와 무인 보드게임카페, 게임 파티룸을 보유 게임으로 찾아보고 매장에서 열리는 보드게임 번개 일정을 확인할 수 있어요.' })],
+  ['stores/view/index.html', cmPage({ p: '/stores/view/', kind: 'store', title: '매장', h1: '', lead: '', noindex: true })],
+  ['stores/apply/index.html', cmPage({ p: '/stores/apply/', kind: 'storeapply', title: '매장 등록 신청', h1: '매장 등록 신청', lead: '보드게임카페, 무인 보드게임카페, 게임 파티룸이라면 무료로 등록할 수 있어요. 운영팀이 확인한 뒤 공개해요.', noindex: true, side: STORE_GUIDE })],
+  ['community/badges/index.html', badgesPage()],
 ];
+
+const MISSION_GUIDE = `<aside class="tip-box">
+<h2 class="h2">미션은 이렇게 돌아가요</h2>
+<ul class="list">
+<li>오늘의 미션은 매일 자정(한국 시각)에 바뀌어요. 출석 체크는 늘 들어 있고, 나머지 두 개는 날마다 달라요. 세 개를 다 하면 +${GROW_RULES.mission_day[0]}점을 더 받아요.</li>
+<li>이번 주 도전은 월요일부터 일요일까지예요. 세 개를 다 하면 +${GROW_RULES.mission_week[0]}점이에요.</li>
+<li>이달의 빙고는 한 달 동안 채우는 아홉 칸이에요. 한 줄마다 +${GROW_RULES.bingo_line[0]}점, 아홉 칸을 모두 채우면 +${GROW_RULES.bingo_full[0]}점을 더 받아요.</li>
+<li>오늘의 룰 퀴즈는 <a href="/stories/">보드게임 이야기</a>에서 나와요. 하루 한 번 점수를 받고, 다시 풀어 보는 건 언제든 괜찮아요.</li>
+</ul>
+<p><a href="/community/levels/">점수표와 등급 보기</a> · <a href="/community/badges/">배지 도감</a></p>
+</aside>`;
+const STORE_GUIDE = `<aside class="tip-box">
+<h2 class="h2">등록하면 이런 점이 좋아요</h2>
+<ul class="list">
+<li>보유 게임을 적어 두면 그 게임의 하는법 페이지에 ‘이 게임을 할 수 있는 매장’으로 나와요.</li>
+<li>번개를 여는 사람이 만날 곳으로 매장을 고를 수 있고, 그 일정이 매장 페이지에 모여요.</li>
+<li>손님이 남긴 플레이 기록이 쌓이면 ‘여기서 많이 한 게임’이 보여요.</li>
+<li>등록과 노출은 무료예요. 매장 QR과 테이블 안내는 <a href="/space/">공간 운영자</a> 메뉴에서 만들 수 있어요.</li>
+</ul>
+</aside>`;
+function badgesPage() {
+  const tiers = [4, 3, 2, 1].map((t) => {
+    const list = GROW_BADGES.filter((b) => (b.tier || 1) === t);
+    return `<h2 class="h2 tier-h tier-${t}">${GROW_TIERS[t]} 배지 <span class="muted small">${list.length}개</span></h2>
+<div class="badge-grid badge-dex">${list.map((b) => `<div class="badge-cell" data-bk="${b.key}">${badgeSVG(b, 56, false, glyph)}<b>${esc(b.name)}</b><small>${esc(b.desc)}</small><span class="bk-got" data-got></span><span class="bk-pct" data-pct></span></div>`).join('')}</div>`;
+  }).join('\n');
+  const inner = `<p class="bsum" data-bsum>배지는 모두 ${GROW_BADGES.length}개예요. 테두리 색으로 얼마나 받기 어려운지 알 수 있어요.</p>
+<p class="tier-legend">${[1, 2, 3, 4].map((t) => `<span class="tier-dot tier-${t}">${GROW_TIERS[t]}</span>`).join('')}</p>
+${tiers}
+<div class="row-btns" style="margin-top:28px"><a class="btn btn-main" href="/community/missions/">오늘의 미션 하러 가기</a><a class="btn btn-sub" href="/community/levels/">점수표와 등급</a></div>`;
+  return cmPage({ p: '/community/badges/', kind: 'badges', title: `배지 도감 ${GROW_BADGES.length}가지`, h1: '배지 도감', lead: '룰룰에서 받을 수 있는 배지를 모두 모았어요. 받은 배지는 색이 채워지고, 회원 가운데 몇 퍼센트가 받았는지도 보여요.', desc: `룰룰 보드게임 커뮤니티의 배지 ${GROW_BADGES.length}가지를 브론즈, 실버, 골드, 레전드 등급별로 모았어요. 배지를 받는 조건과 희귀도를 확인해 보세요.`, inner });
+}
 
 // ---------- 페이지: 등급과 배지 안내 ----------
 function levelsPage() {
@@ -1618,7 +1669,7 @@ function levelsPage() {
     const next = GROW_LEVELS[i + 1];
     return `<li class="lv-row">${emblemSVG(info, 52, glyph)}<div><b>Lv.${l.lv} ${esc(l.name)}</b><p>${esc(l.line)}</p></div><span>${next ? `${l.min}–${next.min - 1}점` : `${l.min}점 이상`}</span></li>`;
   }).join('');
-  const ruleRows = Object.entries(GROW_RULES).filter(([k]) => k !== 'welcome').map(([, [pt, cap, label]]) => { const per = label.includes('게임마다') ? '게임마다 한 번' : ''; return `<tr><td>${esc(label.replace(/ \([^)]*\)/, ''))}</td><td>+${pt}점</td><td>${[per, cap ? `하루 ${cap}번까지` : ''].filter(Boolean).join(', ') || '제한 없음'}</td></tr>`; }).join('');
+  const ruleRows = Object.entries(GROW_RULES).filter(([k]) => k !== 'welcome' && k !== 'admin').map(([, [pt, cap, label]]) => { const per = label.includes('게임마다') ? '게임마다 한 번' : ''; return `<tr><td>${esc(label.replace(/ \([^)]*\)/, ''))}</td><td>+${pt}점</td><td>${[per, cap ? `하루 ${cap}번까지` : ''].filter(Boolean).join(', ') || '제한 없음'}</td></tr>`; }).join('');
   const badges = GROW_BADGES.map((b) => `<div class="badge-cell">${badgeSVG(b, 52, false, glyph)}<b>${esc(b.name)}</b><small>${esc(b.desc)}</small></div>`).join('');
   const body = `<section class="page-head cm-head">
 <div class="wrap">
@@ -1637,20 +1688,28 @@ ${cmTabs('/community/levels/')}
 <p class="muted">같은 게시물로 점수를 여러 번 받을 수는 없어요. 글이나 후기를 지우면 받았던 점수도 함께 빠져요.</p>
 <div class="table-wrap" style="margin-top:12px"><table class="rule-table"><thead><tr><th>활동</th><th>점수</th><th>횟수</th></tr></thead><tbody>${ruleRows}</tbody></table></div>
 
+<h2 class="h2">오늘의 미션과 빙고</h2>
+<p class="muted">매일 미션 세 개, 매주 도전 세 개, 매달 빙고 아홉 칸이 열려요. 자세한 내용은 <a href="/community/missions/">오늘의 미션</a>에서 볼 수 있어요.</p>
+<div class="know">
+<div class="know-card"><p class="know-h"><i>${icon('i-target')}</i>오늘의 미션</p><p>${esc(DAY_FIXED[3])}에 더해, 날마다 ${DAY_POOL.length}가지 가운데 두 개가 골라져요. 세 개를 다 하면 +${GROW_RULES.mission_day[0]}점.</p></div>
+<div class="know-card"><p class="know-h"><i>${icon('i-trophy')}</i>이번 주 도전</p><p>${WEEK_POOL.slice(0, 3).map((w) => esc(w[3])).join(', ')}처럼 한 주 동안 해내는 목표예요. 세 개를 다 하면 +${GROW_RULES.mission_week[0]}점.</p></div>
+<div class="know-card"><p class="know-h"><i>${icon('i-grid')}</i>이달의 빙고</p><p>${GROW_BINGO.slice(0, 3).map((w) => esc(w[3])).join(', ')} 같은 아홉 칸을 채워요. 한 줄 +${GROW_RULES.bingo_line[0]}점, 모두 채우면 +${GROW_RULES.bingo_full[0]}점.</p></div>
+</div>
+
 <h2 class="h2">받은 별과 매너 별점</h2>
 <div class="know">
 <div class="know-card"><p class="know-h"><i>${icon('i-star')}</i>받은 별</p><p>내 글이 좋아요를 받거나 후기가 ‘도움돼요’를 받으면 별이 하나씩 늘어요. 규칙 질문에서 내 댓글이 답변으로 채택되면 별 3개를 받아요.</p></div>
 <div class="know-card"><p class="know-h"><i>${icon('i-heart')}</i>매너 별점</p><p>정모와 번개가 끝나면 함께한 사람끼리 1~5점으로 매너를 남겨요. 세 사람 넘게 평가하면 프로필에 평균이 보여요.</p></div>
-<div class="know-card"><p class="know-h"><i>${icon('i-trophy')}</i>랭킹</p><p>매달 1일에 이달의 점수가 새로 시작돼요. 누적 등급, 후기왕, 규칙 해결사 순위도 <a href="/community/rank/">랭킹</a>에서 볼 수 있어요.</p></div>
+<div class="know-card"><p class="know-h"><i>${icon('i-trophy')}</i>랭킹</p><p>이번 주 순위는 월요일, 이달 순위는 1일에 새로 시작돼요. 지역별 순위, 출석왕, 기록왕, 지난달 명예의 전당도 <a href="/community/rank/">랭킹</a>에서 볼 수 있어요.</p></div>
 </div>
 
 <h2 class="h2">배지 ${GROW_BADGES.length}가지</h2>
-<p class="muted">받은 배지 가운데 하나를 대표 배지로 고르면 닉네임 옆에 함께 보여요. <a href="/account/">내 정보</a>에서 고를 수 있어요.</p>
+<p class="muted">받은 배지 가운데 하나를 대표 배지로 고르면 닉네임 옆에 함께 보여요. <a href="/account/">내 정보</a>에서 고를 수 있어요. 등급별로 모아 보고, 몇 퍼센트가 받았는지는 <a href="/community/badges/">배지 도감</a>에서 볼 수 있어요.</p>
 <div class="badge-grid" style="margin-top:14px">${badges}</div>
 <div class="row-btns" style="margin-top:28px"><a class="btn btn-main" href="/account/?mode=signup">회원가입하고 시작하기</a><a class="btn btn-sub" href="/community/rules/">커뮤니티 이용 규칙</a></div>
 </div>
 </section>`;
-  return layout({ title: `등급과 배지 안내 - ${cfg.siteName}`, description: `룰룰 보드게임 커뮤니티의 열 단계 등급, 점수 얻는 방법, 받은 별과 매너 별점, 배지 ${GROW_BADGES.length}가지를 안내해요.`, path: '/community/levels/', body });
+  return layout({ title: `등급과 배지 안내 - ${cfg.siteName}`, description: `룰룰 보드게임 커뮤니티의 열 단계 등급, 점수 얻는 방법, 오늘의 미션과 이달의 빙고, 받은 별과 매너 별점, 배지 ${GROW_BADGES.length}가지를 안내해요.`, path: '/community/levels/', body });
 }
 
 // ---------- 페이지: 저장한 게임 ----------
@@ -1747,42 +1806,46 @@ function termsPage() {
   const op = cfg.operatorName ? esc(cfg.operatorName) : `${esc(cfg.siteName)} 운영자`;
   return legalPage('/terms/', '이용약관', `${cfg.siteName} 서비스 이용약관`, [
     ['1. 목적', `<p>이 약관은 ${op}(이하 ‘운영자’)가 제공하는 ${esc(cfg.siteName)}(${esc(SITE.replace(/^https?:\/\//, ''))}, 이하 ‘서비스’)를 이용할 때 운영자와 이용자 사이의 권리와 의무를 정해요.</p>`],
-    ['2. 서비스 내용', ul(['보드게임과 전통놀이의 하는 법 설명, 테이블 모드, 매장 QR', '회원 커뮤니티: 모임, 정모·번개 일정, 자유게시판, 댓글', '보드게임몰: 쿠팡 파트너스를 통한 상품 연결(운영자가 직접 판매하지 않아요)', '제휴·문의 받기'])],
-    ['3. 회원가입과 계정', ul(['만 14세 이상만 가입할 수 있어요.', '아이디와 비밀번호는 본인이 관리해요. 다른 사람에게 빌려주거나 팔 수 없어요.', '회원은 언제든 내 정보에서 탈퇴할 수 있어요. 탈퇴하면 계정 정보는 바로 지워지고, 이미 쓴 글과 댓글은 ‘탈퇴한 회원’ 이름으로 남아요. 지우고 싶은 글은 탈퇴 전에 직접 지워 주세요.'])],
+    ['2. 서비스 내용', ul(['보드게임과 전통놀이의 하는 법 설명, 테이블 모드, 매장 QR', '회원 커뮤니티: 모임, 정모·번개 일정, 자유게시판, 댓글, 플레이 기록', '활동 점수, 등급, 배지, 미션, 랭킹', '룰룰 매장: 보드게임카페와 파티룸 정보 등록과 소개', '보드게임몰: 쿠팡 파트너스를 통한 상품 연결(운영자가 직접 판매하지 않아요)', '제휴·문의 받기'])],
+    ['3. 회원가입과 계정', ul(['만 14세 이상만 가입할 수 있어요.', '아이디로 가입하거나 구글·카카오 계정으로 가입할 수 있어요. 한 사람이 여러 계정을 만들어 점수나 랭킹을 부풀리면 안 돼요.', '아이디와 비밀번호, 연결한 구글·카카오 계정은 본인이 관리해요. 다른 사람에게 빌려주거나 팔 수 없어요.', '회원은 언제든 내 정보에서 탈퇴할 수 있어요. 탈퇴하면 계정 정보는 바로 지워지고, 이미 쓴 글과 댓글은 ‘탈퇴한 회원’ 이름으로 남아요. 지우고 싶은 글은 탈퇴 전에 직접 지워 주세요.'])],
     ['4. 게시물', ul(['회원이 쓴 글의 권리는 쓴 사람에게 있어요. 운영자는 서비스 안에서 보여 주고 검색에 노출하는 범위에서 쓸 수 있어요.', '다음 게시물은 알리지 않고 가리거나 지울 수 있어요: 욕설과 혐오 표현, 개인 정보 노출, 광고와 도배, 불법 정보, 다른 사람의 권리를 침해하는 글, 성적인 글, 미성년자에게 해로운 글.', '여러 회원이 신고한 글은 운영자가 확인하기 전까지 자동으로 가려질 수 있어요.'])],
     ['5. 모임과 오프라인 만남', ul(['모임과 정모·번개는 회원이 스스로 열고 참여해요. 운영자는 만남을 주최하거나 보증하지 않아요.', '만남에서 생긴 다툼, 사고, 금전 문제는 당사자끼리 해결해야 해요. 운영자는 신고를 받으면 게시물과 계정에 필요한 조치를 해요.', '회비를 받는 모임은 금액과 쓰는 곳을 미리 알려야 해요.'])],
-    ['6. 이용 제한', `<p>약관이나 <a href="/community/rules/">커뮤니티 이용 규칙</a>을 어기면 글을 가리거나, 글쓰기를 막거나, 계정 이용을 멈출 수 있어요.</p>`],
-    ['7. 구매 링크', `<p>보드게임몰과 게임 페이지의 구매 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 상품의 가격, 배송, 교환·환불은 판매처의 정책을 따라요.</p>`],
-    ['8. 책임의 한계', ul(['게임 설명은 규칙을 우리 말로 다시 쓴 것이에요. 판과 지역에 따라 다를 수 있고, 상자 속 공식 룰북을 대신하지 않아요.', '운영자는 천재지변, 서비스 점검, 이용자의 잘못으로 생긴 손해에 책임지지 않아요.'])],
-    ['9. 약관 바꾸기', `<p>약관을 바꿀 때는 시행 7일 전에 이 페이지에 알려요. 이용자에게 불리한 변경은 30일 전에 알려요.</p>`],
+    ['6. 활동 점수와 매장 정보', ul(['활동 점수, 등급, 배지, 랭킹은 커뮤니티를 즐겁게 쓰기 위한 표시예요. 돈이나 상품으로 바꿀 수 없어요.', '같은 일을 반복하거나 여러 계정을 써서 점수를 모으면 운영자가 점수를 조정하거나 배지를 거둘 수 있어요.', '매장 정보는 매장이 직접 적은 내용이에요. 운영자는 영업 여부를 확인한 뒤 공개하지만 가격, 보유 게임, 영업 시간을 보증하지 않아요. 사실과 다른 정보는 고치거나 가릴 수 있어요.'])],
+    ['7. 이용 제한', `<p>약관이나 <a href="/community/rules/">커뮤니티 이용 규칙</a>을 어기면 글을 가리거나, 글쓰기를 막거나, 계정 이용을 멈출 수 있어요.</p>`],
+    ['8. 구매 링크', `<p>보드게임몰과 게임 페이지의 구매 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 상품의 가격, 배송, 교환·환불은 판매처의 정책을 따라요.</p>`],
+    ['9. 책임의 한계', ul(['게임 설명은 규칙을 우리 말로 다시 쓴 것이에요. 판과 지역에 따라 다를 수 있고, 상자 속 공식 룰북을 대신하지 않아요.', '운영자는 천재지변, 서비스 점검, 이용자의 잘못으로 생긴 손해에 책임지지 않아요.'])],
+    ['10. 약관 바꾸기', `<p>약관을 바꿀 때는 시행 7일 전에 이 페이지에 알려요. 이용자에게 불리한 변경은 30일 전에 알려요.</p>`],
   ]);
 }
 function privacyPage() {
   return legalPage('/privacy/', '개인정보처리방침', `${cfg.siteName}이 어떤 개인정보를 왜 모으고 어떻게 지키는지 알려 드려요.`, [
     ['1. 모으는 정보와 목적', `<div class="table-wrap"><table class="ptable"><thead><tr><th>구분</th><th>항목</th><th>목적</th><th>보관 기간</th></tr></thead><tbody>
 <tr><td>회원가입</td><td>아이디, 닉네임, 비밀번호(암호화해서 저장), 활동 지역(선택), 한 줄 소개(선택)</td><td>회원 확인, 커뮤니티 이용</td><td>탈퇴할 때까지</td></tr>
-<tr><td>커뮤니티 이용</td><td>글, 댓글, 모임 가입과 일정 참여 기록</td><td>커뮤니티 서비스 제공</td><td>탈퇴하면 작성자 정보를 지우고 글은 ‘탈퇴한 회원’으로 남아요</td></tr>
+<tr><td>구글·카카오로 가입</td><td>어느 서비스로 가입했는지, 그 서비스가 알려 주는 회원 번호(이메일, 전화번호, 프로필 사진은 받지 않아요), 닉네임, 활동 지역(선택)</td><td>같은 버튼으로 다시 로그인하게 하기</td><td>탈퇴하거나 연결을 끊을 때까지</td></tr>
+<tr><td>커뮤니티 이용</td><td>글, 댓글, 스크랩, 모임 가입과 일정 참여·대기·출석 기록, 매너 평가, 플레이 기록, 활동 점수와 배지</td><td>커뮤니티 서비스 제공, 등급과 랭킹 계산</td><td>탈퇴하면 작성자 정보를 지우고 글은 ‘탈퇴한 회원’으로 남아요. 점수, 배지, 스크랩, 플레이 기록은 지워요</td></tr>
+<tr><td>매장 등록 (사장님)</td><td>매장 이름, 종류, 지역, 주소, 영업 시간, 요금, 소개, 보유 게임, 링크, 운영팀에게 남긴 말</td><td>매장 정보 공개, 등록 확인</td><td>매장을 내릴 때까지. 운영팀에게 남긴 말은 공개하지 않아요</td></tr>
 <tr><td>제휴·문의</td><td>이름, 이메일, 전화번호(선택), 회사·단체 이름(선택), 문의 내용</td><td>문의 답변, 제휴 검토</td><td>답변 후 1년</td></tr>
 <tr><td>틀린 곳 알려 주기</td><td>연락처(선택), 의견 내용</td><td>설명 고치기, 답변</td><td>처리 후 1년</td></tr>
 <tr><td>부정 이용 막기</td><td>접속 IP를 날마다 바뀌는 방식으로 바꾼 값(원래 IP는 저장하지 않아요)</td><td>도배와 자동 가입 막기</td><td>2일</td></tr>
 <tr><td>방문 통계</td><td>이 브라우저에 저장한 무작위 방문자 번호와 방문 번호, 본 페이지와 시각, 화면을 보고 있던 시간, 스크롤 정도, 들어오기 전 사이트 주소와 검색어, 기기 종류(휴대폰·태블릿·PC), 접속 국가, 사이트 안에서 찾은 검색어, 구매 버튼을 누른 상품</td><td>많이 보는 설명과 부족한 설명 찾기, 사이트 개선</td><td>400일</td></tr>
 </tbody></table></div>`],
-    ['2. 쿠키와 브라우저 저장', ul(['로그인 상태를 유지하려고 쿠키(rr_sid)를 써요. 30일 동안 쓰지 않으면 끝나요.', '글씨 크기, 체크한 구성물 같은 설정은 이용자의 브라우저에만 저장해요.', '방문 통계는 이름, IP, 로그인 정보와 연결하지 않은 무작위 번호로만 세요. 이 번호로는 누구인지 알 수 없어요. 번호는 브라우저 저장 공간(localStorage)에 있고, 브라우저 데이터를 지우면 새 번호가 생겨요.',
+    ['2. 쿠키와 브라우저 저장', ul(['로그인 상태를 유지하려고 쿠키(rr_sid)를 써요. 30일 동안 쓰지 않으면 끝나요.', '구글·카카오로 로그인할 때는 잘못된 요청을 막으려고 10분짜리 쿠키(rr_oa)를, 처음 가입할 때는 30분짜리 쿠키(rr_op)를 잠깐 써요.', '글씨 크기, 체크한 구성물 같은 설정은 이용자의 브라우저에만 저장해요.', '방문 통계는 이름, IP, 로그인 정보와 연결하지 않은 무작위 번호로만 세요. 이 번호로는 누구인지 알 수 없어요. 번호는 브라우저 저장 공간(localStorage)에 있고, 브라우저 데이터를 지우면 새 번호가 생겨요.',
       '아래 버튼으로 이 브라우저의 방문 통계를 끌 수 있어요. 끄면 페이지를 봐도 아무 기록도 보내지 않아요.', '보드게임몰의 구매 버튼을 누르면 쿠팡으로 이동하고, 이후에는 쿠팡의 개인정보처리방침이 적용돼요.']) + `<p><button type="button" class="btn btn-sub" data-notrack>이 브라우저의 방문 통계 끄기</button></p>`],
     ['3. 다른 곳에 주거나 맡기는 일', `<p>법에 따른 요청이 있을 때 말고는 개인정보를 다른 곳에 주지 않아요. 서비스 운영을 위해 아래 업체에 저장과 처리를 맡겨요.</p>
-${ul(['Cloudflare, Inc. (미국): 웹사이트 호스팅, 데이터 저장(Cloudflare D1). 위 1번의 항목이 Cloudflare의 데이터센터에 저장되며, 이용자가 정보를 입력할 때 네트워크를 통해 옮겨져요. 보관 기간은 위 1번과 같아요.'])}`],
+${ul(['Cloudflare, Inc. (미국): 웹사이트 호스팅, 데이터 저장(Cloudflare D1). 위 1번의 항목이 Cloudflare의 데이터센터에 저장되며, 이용자가 정보를 입력할 때 네트워크를 통해 옮겨져요. 보관 기간은 위 1번과 같아요.'])}
+<p>구글·카카오 로그인을 고르면 그 회사의 로그인 화면으로 이동해요. 그곳에서 입력하는 정보는 Google LLC와 (주)카카오의 개인정보처리방침을 따르고, ${esc(cfg.siteName)}은 로그인 확인 결과로 회원 번호만 받아요.</p>`],
     ['4. 지우는 방법', `<p>보관 기간이 지나거나 목적을 이룬 정보는 바로 지워요. 데이터베이스의 기록은 복구할 수 없게 지워요.</p>`],
-    ['5. 이용자의 권리', ul(['내 정보 페이지에서 닉네임, 지역, 소개를 고치고 탈퇴할 수 있어요.', '내 정보를 보거나 고치거나 지워 달라고 요청할 수 있어요. 아래 책임자에게 알려 주시면 10일 안에 처리해요.', '만 14세 미만은 회원가입을 받지 않아요.'])],
+    ['5. 이용자의 권리', ul(['내 정보 페이지에서 닉네임, 지역, 소개를 고치고, 구글·카카오 연결을 끊고, 탈퇴할 수 있어요.', '내 정보를 보거나 고치거나 지워 달라고 요청할 수 있어요. 아래 책임자에게 알려 주시면 10일 안에 처리해요.', '만 14세 미만은 회원가입을 받지 않아요.'])],
     ['6. 안전하게 지키는 방법', ul(['비밀번호는 되돌릴 수 없는 방식(PBKDF2)으로 바꿔 저장해요.', '모든 연결은 HTTPS로 암호화해요.', '운영 관리 화면은 관리자 비밀번호로만 들어갈 수 있어요.'])],
     ['7. 개인정보 보호책임자', `<p>${officer()}</p><p class="muted small">개인정보 침해 신고와 상담은 개인정보침해신고센터(privacy.kisa.or.kr, 국번 없이 118)에서도 받을 수 있어요.</p>`],
-    ['8. 바뀌는 경우', `<p>이 방침을 바꿀 때는 시행 7일 전에 이 페이지에 알려요.</p><p class="muted small">바뀐 내용: 2026년 11월 18일 ‘방문 통계’ 항목과 방문 통계 끄기 버튼을 더했어요.</p>`],
+    ['8. 바뀌는 경우', `<p>이 방침을 바꿀 때는 시행 7일 전에 이 페이지에 알려요.</p><p class="muted small">바뀐 내용: 2026년 11월 18일 ‘방문 통계’ 항목과 방문 통계 끄기 버튼을 더했어요. 2026년 12월 4일 구글·카카오 가입, 플레이 기록, 매장 등록 항목을 더했어요. 새 항목은 그 기능을 쓰는 분에게만 해당돼요.</p>`],
   ]);
 }
 function communityRulesPage() {
   return legalPage('/community/rules/', '커뮤니티 이용 규칙', `${cfg.siteName} 커뮤니티를 함께 쓰는 규칙이에요.`, [
     ['함께 지켜요', ul(['처음 보는 사람에게도 존댓말을 써요.', '게임을 못한다고, 규칙을 모른다고 핀잔 주지 않아요. 모두 처음이 있었어요.', '규칙 질문에는 아는 만큼 친절하게 답해 주세요. 판마다 다른 규칙이면 어떤 판인지 함께 적어 주세요.'])],
     ['이런 글은 가려요', ul(['욕설, 비하, 혐오 표현', '전화번호, 주소, 실명 같은 개인 정보 (내 것도, 남의 것도)', '모임과 상관없는 광고, 홍보, 같은 글 반복', '돈을 먼저 보내 달라는 글, 중고 거래 사기 의심 글', '이성 만남을 목적으로 한 모임 글', '성적인 글, 미성년자에게 해로운 글'])],
-    ['모임을 열 때', ul(['날짜, 장소, 인원, 참가비를 분명하게 적어요. 참가비가 있다면 어디에 쓰는지도 적어요.', '공개된 장소에서 만나요. 보드게임카페, 스터디카페, 파티룸처럼 사람이 오가는 곳이 좋아요.', '일정이 바뀌거나 취소되면 바로 고치고 댓글로 알려 주세요.', '미성년자가 참여하는 모임은 보호자와 함께해요.'])],
+    ['모임을 열 때', ul(['날짜, 장소, 인원, 참가비를 분명하게 적어요. 참가비가 있다면 어디에 쓰는지도 적어요.', '공개된 장소에서 만나요. 보드게임카페, 스터디카페, 파티룸처럼 사람이 오가는 곳이 좋아요.', '일정이 바뀌거나 취소되면 바로 고치고 댓글로 알려 주세요.', '참여 신청을 했다면 꼭 가거나 미리 취소해요. 여는 사람이 불참으로 표시하면 참여 점수가 빠지고 불참 횟수가 쌓여요.', '출석 코드는 그 자리에 온 사람에게만 알려 주세요.', '미성년자가 참여하는 모임은 보호자와 함께해요.'])],
     ['신고와 조치', ul(['글과 댓글 아래 ‘신고’를 누르면 운영자에게 알려져요.', '여러 회원이 신고한 글은 운영자가 보기 전까지 자동으로 가려져요.', '규칙을 여러 번 어기면 글쓰기를 막거나 계정 이용을 멈춰요.'])],
   ]);
 }
@@ -1829,11 +1892,12 @@ function adminPage() {
   const NAV = [
     ['', [['home', '대시보드', 'i-home']]],
     ['지표', [['kpi/overview', '한눈에 보기'], ['kpi/content', '페이지·게임'], ['kpi/traffic', '유입 경로'], ['kpi/shop', '구매·전환'], ['kpi/engage', '검색·참여'], ['kpi/live', '실시간']]],
-    ['운영', [['content', '원고 관리'], ['reports', '오류 신고', '', 'reports'], ['inquiries', '문의함', '', 'inquiries'], ['community', '커뮤니티', '', 'flags']]],
+    ['회원·커뮤니티', [['members', '회원'], ['boards', '게시판'], ['events', '정모·번개'], ['stores', '매장', '', 'stores'], ['growth', '성장 제도'], ['community', '신고·공지', '', 'flags']]],
+    ['운영', [['content', '원고 관리'], ['reports', '오류 신고', '', 'reports'], ['inquiries', '문의함', '', 'inquiries']]],
     ['보드게임몰', [['shop', '쇼핑 링크'], ['coupang', '쿠팡 실적 입력']]],
-    ['설정', [['settings', '설정·도움말']]],
+    ['설정', [['site', '사이트 공지·로그인'], ['settings', '설정·도움말']]],
   ];
-  const panels = ['home', 'kpi-overview', 'kpi-content', 'kpi-traffic', 'kpi-shop', 'kpi-engage', 'kpi-live', 'content', 'reports', 'inquiries', 'community', 'shop', 'coupang', 'settings'];
+  const panels = ['home', 'kpi-overview', 'kpi-content', 'kpi-traffic', 'kpi-shop', 'kpi-engage', 'kpi-live', 'members', 'boards', 'events', 'stores', 'growth', 'content', 'reports', 'inquiries', 'community', 'shop', 'coupang', 'site', 'settings'];
   const body = `<section class="adm" data-admin data-repo="${esc(cfg.githubRepo || '')}" data-branch="${esc(cfg.githubBranch || 'main')}">
 <div class="adm-login" data-login>
 <h1 class="page-title">운영 관리</h1>
@@ -1910,13 +1974,14 @@ write('assets/js/growth.js', `/* 룰룰 등급·배지 (server/growth-data.js에
 var LEVELS = ${JSON.stringify(GROW_LEVELS)};
 var RULES = ${JSON.stringify(GROW_RULES)};
 var BADGES = ${JSON.stringify(GROW_BADGES)};
+var TIERS = ${JSON.stringify(GROW_TIERS)};
 var levelOf = ${levelOf.toString()};
 var glyph = ${glyph.toString()};
 var emblemSVG = ${emblemSVG.toString()};
 var badgeSVG = ${badgeSVG.toString()};
 var BY = {}; BADGES.forEach(function (b) { BY[b.key] = b; });
 window.RRG = {
-  LEVELS: LEVELS, RULES: RULES, BADGES: BADGES, BY: BY,
+  LEVELS: LEVELS, RULES: RULES, BADGES: BADGES, BY: BY, TIERS: TIERS,
   level: function (xp) { return levelOf(xp || 0, LEVELS); },
   emblem: function (info, size) { return emblemSVG(info, size, glyph); },
   badge: function (b, size, locked) { return badgeSVG(b, size, locked, glyph); },
@@ -1963,6 +2028,7 @@ const compact = sortedGames.map((g) => ({
 }));
 write('data/games.json', JSON.stringify({ build: BUILD, games: compact, popular: content.popular }));
 write('data/stories.json', JSON.stringify({ build: BUILD, stories: FUN.storiesData }));
+write('data/quiz.json', JSON.stringify({ build: BUILD, q: FUN.storiesData.flatMap((x) => (FUN.stories[x.s].quiz || []).map((q) => ({ s: x.s, n: x.n, q: q.q, o: q.o, a: q.a, why: q.why }))) }));
 // 구매 버튼(/go/)이 읽는 상품 목록: id -> 이름, 쿠팡 검색어, 고정 링크
 write('data/shop.json', JSON.stringify({ build: BUILD, items: Object.fromEntries(Object.entries(SHOP.items).map(([id, it]) => [id, { n: it.name, q: it.q, u: it.url || cpProductUrl(it), p: it.url || '', s: it.alt || '', cu: cpProductUrl(it), img: it.img ? CP_IMG(it.img, 230) : '', g: it.game || '' }])) }));
 
@@ -1994,7 +2060,7 @@ const allGameDay = latest(games.map(gameDay));
 const ogOf = (g) => (fs.existsSync(path.join(STATIC, 'img', 'og', `${g.slug}.png`)) ? abs(`/assets/img/og/${g.slug}.png`) : '');
 const urls = [
   ['/', 'daily', '1.0', today], ['/games/', 'weekly', '0.9', allGameDay], ['/rules/', 'weekly', '0.9', allGameDay], ['/recommend/', 'weekly', '0.9', today], ['/types/', 'monthly', '0.8', today], ['/glossary/', 'monthly', '0.7', today], ['/traditional/', 'weekly', '0.8', allGameDay], ['/shop/', 'weekly', '0.7'],
-  ['/community/', 'daily', '0.6'], ['/community/events/', 'daily', '0.5'], ['/community/clubs/', 'daily', '0.5'], ['/community/board/', 'daily', '0.5'], ['/community/rank/', 'daily', '0.4'], ['/community/levels/', 'monthly', '0.4'],
+  ['/community/', 'daily', '0.6'], ['/community/events/', 'daily', '0.5'], ['/community/clubs/', 'daily', '0.5'], ['/community/board/', 'daily', '0.5'], ['/community/rank/', 'daily', '0.4'], ['/community/levels/', 'monthly', '0.4'], ['/community/missions/', 'daily', '0.4'], ['/community/badges/', 'weekly', '0.4'], ['/community/plays/', 'daily', '0.4'], ['/stores/', 'weekly', '0.5'],
   ['/learn/', 'monthly', '0.6'], ['/space/', 'monthly', '0.5'], ['/about/', 'monthly', '0.4'], ['/contact/', 'yearly', '0.4'],
   ['/terms/', 'yearly', '0.2'], ['/privacy/', 'yearly', '0.2'], ['/community/rules/', 'yearly', '0.2'],
   ...games.map((g) => [`/games/${g.slug}/`, 'weekly', '0.9', gameDay(g), ogOf(g)]),
@@ -2015,6 +2081,7 @@ Disallow: /go/
 Disallow: /space/view/
 Disallow: /account/
 Disallow: /community/write/
+Disallow: /stores/apply/
 Disallow: /cdn-cgi/
 
 User-agent: Yeti
@@ -2024,6 +2091,7 @@ Disallow: /api/
 Disallow: /go/
 Disallow: /account/
 Disallow: /community/write/
+Disallow: /stores/apply/
 
 Sitemap: ${abs('/sitemap.xml')}
 Sitemap: ${abs('/rss.xml')}

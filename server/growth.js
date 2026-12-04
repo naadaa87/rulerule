@@ -1,6 +1,7 @@
 // 활동 점수, 등급, 배지, 알림
 import { LEVELS, RULES, BADGES, levelOf } from './growth-data.js';
 import { kstDay, nowIso, assetJSON } from './util.js';
+import { checkDayMission } from './missions.js';
 
 export const BADGE_BY = Object.fromEntries(BADGES.map((b) => [b.key, b]));
 export const levelInfo = (xp) => levelOf(xp || 0, LEVELS);
@@ -45,9 +46,11 @@ export async function revoke(env, uid, act, ref) {
   ]);
 }
 
-async function tradSlugs(env, request) {
+export async function tradSlugs(env, request) {
   const d = request ? await assetJSON(env, request, '/data/games.json') : null;
-  return d ? { all: d.games.length, trad: d.games.filter((g) => g.k === 'traditional').map((g) => g.s) } : { all: 60, trad: [] };
+  if (!d) return { all: 100, trad: [], party: [], strategy: [], family: [] };
+  const by = (k) => d.games.filter((g) => g.g === k).map((g) => g.s);
+  return { all: d.games.length, trad: d.games.filter((g) => g.k === 'traditional').map((g) => g.s), party: by('party'), strategy: by('strategy'), family: by('family') };
 }
 
 // 배지 조건 확인. 새로 받은 배지 목록을 돌려줘요.
@@ -58,7 +61,7 @@ export async function checkBadges(env, request, uid, keys) {
   const have = new Set(results.map((r) => r.badge));
   const todo = keys.filter((k) => BADGE_BY[k] && !have.has(k));
   if (!todo.length) return [];
-  const u = await db.prepare('SELECT streak, checkins, stars, manner_sum, manner_n FROM users WHERE id = ?').bind(uid).first() || {};
+  const u = await db.prepare('SELECT streak, checkins, stars, manner_sum, manner_n, attended FROM users WHERE id = ?').bind(uid).first() || {};
   const count = async (sql, ...args) => ((await db.prepare(sql).bind(...args).first()) || { n: 0 }).n;
   let games = null;
   const got = [];
@@ -67,6 +70,22 @@ export async function checkBadges(env, request, uid, keys) {
     if (k === 'welcome') ok = true;
     else if (k === 'checkin7') ok = (u.streak || 0) >= 7;
     else if (k === 'checkin30') ok = (u.checkins || 0) >= 30;
+    else if (k === 'checkin100') ok = (u.checkins || 0) >= 100;
+    else if (k === 'attend1' || k === 'attend10') ok = (u.attended || 0) >= (k === 'attend1' ? 1 : 10);
+    else if (k === 'host1' || k === 'host10') ok = (await count("SELECT COUNT(*) AS n FROM points WHERE user_id = ? AND act = 'host_done'", uid)) >= (k === 'host1' ? 1 : 10);
+    else if (k === 'guide1') ok = (await count("SELECT COUNT(*) AS n FROM points p JOIN events e ON e.id = CAST(p.ref AS INTEGER) WHERE p.user_id = ? AND p.act = 'host_done' AND e.newbie = 1", uid)) >= 1;
+    else if (k === 'log1' || k === 'log30') ok = (await count('SELECT COUNT(*) AS n FROM plays WHERE user_id = ?', uid)) >= (k === 'log1' ? 1 : 30);
+    else if (k === 'party10' || k === 'strategy10' || k === 'family10') {
+      games = games || await tradSlugs(env, request);
+      const list = games[k.replace('10', '')] || [];
+      ok = list.length ? (await count(`SELECT COUNT(*) AS n FROM marks WHERE user_id = ? AND kind = 'played' AND slug IN (${list.map(() => '?').join(',')})`, uid, ...list)) >= 10 : false;
+    } else if (k === 'mission7') ok = (await count("SELECT COUNT(*) AS n FROM points WHERE user_id = ? AND act = 'mission_day'", uid)) >= 7;
+    else if (k === 'week1') ok = (await count("SELECT COUNT(*) AS n FROM points WHERE user_id = ? AND act = 'mission_week'", uid)) >= 1;
+    else if (k === 'bingo1') ok = (await count("SELECT COUNT(*) AS n FROM points WHERE user_id = ? AND act = 'bingo_line'", uid)) >= 1;
+    else if (k === 'bingoall') ok = (await count("SELECT COUNT(*) AS n FROM points WHERE user_id = ? AND act = 'bingo_full'", uid)) >= 1;
+    else if (k === 'quiz7') ok = (await count("SELECT COUNT(*) AS n FROM points WHERE user_id = ? AND act = 'quiz_perfect'", uid)) >= 7;
+    else if (k === 'comment50') ok = (await count('SELECT COUNT(*) AS n FROM comments WHERE user_id = ?', uid)) >= 50;
+    else if (k === 'store1') ok = (await count("SELECT COUNT(*) AS n FROM stores WHERE owner_id = ? AND status = 'ok'", uid)) >= 1;
     else if (k === 'review1' || k === 'review10') ok = (await count('SELECT COUNT(*) AS n FROM reviews WHERE user_id = ?', uid)) >= (k === 'review1' ? 1 : 10);
     else if (k === 'played10' || k === 'played30' || k === 'playedall' || k === 'trad5') {
       games = games || await tradSlugs(env, request);
@@ -102,8 +121,13 @@ export async function checkBadges(env, request, uid, keys) {
 export async function grow(env, request, uid, act, ref, badgeKeys) {
   const g = act ? await award(env, uid, act, ref) : null;
   const badges = await checkBadges(env, request, uid, badgeKeys || []);
+  // 점수를 받았으면 오늘의 미션도 확인해요
+  const md = g && act !== 'mission_day' ? await checkDayMission(env, request, uid) : null;
+  if (md) badges.push(...(md.badges || []));
   if (!g && !badges.length) return null;
-  return { pts: g ? g.pts : 0, label: g ? g.label : '', up: g ? g.up : null, badges };
+  const pts = (g ? g.pts : 0) + (md ? md.pts : 0);
+  const up = (md && md.up) || (g ? g.up : null);
+  return { pts, label: (g ? g.label : '') + (md ? ' · 오늘의 미션 완료!' : ''), up, badges };
 }
 
 // 받은 별 (좋아요, 도움돼요, 채택) 늘리고 줄이기
@@ -123,8 +147,10 @@ export async function checkin(env, request, uid) {
   await db.prepare('UPDATE users SET last_checkin = ?, streak = ?, checkins = checkins + 1 WHERE id = ?').bind(today, streak, uid).run();
   const g1 = await award(env, uid, 'checkin', today);
   const g2 = streak % 7 === 0 ? await award(env, uid, 'streak7', today) : null;
-  const badges = await checkBadges(env, request, uid, ['checkin7', 'checkin30']);
-  const pts = (g1 ? g1.pts : 0) + (g2 ? g2.pts : 0);
-  const up = (g2 && g2.up) || (g1 && g1.up) || null;
-  return { ok: true, streak, checkins: (u.checkins || 0) + 1, gain: { pts, label: g2 ? `${streak}일 연속 출석` : '출석 체크', up, badges } };
+  const badges = await checkBadges(env, request, uid, ['checkin7', 'checkin30', 'checkin100']);
+  const md = await checkDayMission(env, request, uid);
+  if (md) badges.push(...(md.badges || []));
+  const pts = (g1 ? g1.pts : 0) + (g2 ? g2.pts : 0) + (md ? md.pts : 0);
+  const up = (md && md.up) || (g2 && g2.up) || (g1 && g1.up) || null;
+  return { ok: true, streak, checkins: (u.checkins || 0) + 1, gain: { pts, label: (g2 ? `${streak}일 연속 출석` : '출석 체크') + (md ? ' · 오늘의 미션 완료!' : ''), up, badges } };
 }

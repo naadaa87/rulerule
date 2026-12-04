@@ -1,5 +1,5 @@
 // 참여 기능: 게임 별점·후기, 저장·해 봤어요·하고 싶어요, 출석, 프로필, 랭킹, 알림, 내 성장
-import { json, fail, readBody, clip, oneLine, nowIso, kstDay, assetJSON } from './util.js';
+import { json, fail, readBody, clip, oneLine, nowIso, kstDay, assetJSON, weekStartOf, addDays, REGIONS } from './util.js';
 import { grow, revoke, addStars, checkin, levelInfo, BADGE_BY, note } from './growth.js';
 import { BADGES } from './growth-data.js';
 
@@ -11,7 +11,7 @@ async function gameSet(env, request) {
   const d = await assetJSON(env, request, '/data/games.json');
   return d ? Object.fromEntries(d.games.map((g) => [g.s, g])) : null;
 }
-export const userCols = "u.nick AS nick, u.xp AS xp, u.badge AS fb, CASE WHEN u.status = 'deleted' THEN 1 ELSE 0 END AS gone, CASE WHEN u.status = 'system' THEN 1 ELSE 0 END AS sys";
+export const userCols = "u.nick AS nick, u.xp AS xp, u.badge AS fb, CASE WHEN u.status = 'deleted' THEN 1 ELSE 0 END AS gone, CASE WHEN u.status = 'system' THEN 1 ELSE 0 END AS sys, CASE WHEN u.role = 'staff' THEN 1 ELSE 0 END AS staff";
 
 // ---------- 모든 게임의 별점 (게임 카드에 보여 줘요) ----------
 let statsCache = { at: 0, data: null };
@@ -73,7 +73,7 @@ async function mark(env, request, slug, me) {
   let gain = null;
   if (b.on) {
     const r = await db.prepare('INSERT OR IGNORE INTO marks (user_id, slug, kind, created_at) VALUES (?, ?, ?, ?)').bind(me.id, slug, b.kind, nowIso()).run();
-    if (r.meta.changes && b.kind === 'played') gain = await grow(env, request, me.id, 'played', slug, ['played10', 'played30', 'playedall', 'trad5']);
+    if (r.meta.changes && b.kind === 'played') gain = await grow(env, request, me.id, 'played', slug, ['played10', 'played30', 'playedall', 'trad5', 'party10', 'strategy10', 'family10']);
     if (b.kind === 'played') await db.prepare("DELETE FROM marks WHERE user_id = ? AND slug = ? AND kind = 'want'").bind(me.id, slug).run();
   } else {
     await db.prepare('DELETE FROM marks WHERE user_id = ? AND slug = ? AND kind = ?').bind(me.id, slug, b.kind).run();
@@ -121,7 +121,7 @@ async function saveReview(env, request, slug, me) {
   if (g1) gains.push(g1);
   if (body.length >= 20) { const g2 = await grow(env, request, me.id, 'review', slug, []); if (g2) gains.push(g2); }
   if (pm.meta.changes) { const g3 = await grow(env, request, me.id, 'played', slug, []); if (g3) gains.push(g3); }
-  const g4 = await grow(env, request, me.id, null, null, ['review1', 'review10', 'played10', 'played30', 'playedall', 'trad5']);
+  const g4 = await grow(env, request, me.id, null, null, ['review1', 'review10', 'played10', 'played30', 'playedall', 'trad5', 'party10', 'strategy10', 'family10']);
   if (g4) gains.push(g4);
   statsCache.at = 0;
   return json({ ok: true, gain: mergeGains(gains) });
@@ -175,7 +175,7 @@ async function helpful(env, request, id, me) {
 async function myGrowth(env, me) {
   const db = env.DB;
   const [u, badges, recent, marks, nr, np, nc] = await db.batch([
-    db.prepare('SELECT xp, stars, badge, streak, checkins, last_checkin, manner_sum, manner_n, created_at FROM users WHERE id = ?').bind(me.id),
+    db.prepare('SELECT xp, stars, badge, streak, checkins, last_checkin, manner_sum, manner_n, attended, noshow, created_at FROM users WHERE id = ?').bind(me.id),
     db.prepare('SELECT badge, created_at FROM user_badges WHERE user_id = ?').bind(me.id),
     db.prepare('SELECT act, pts, created_at FROM points WHERE user_id = ? ORDER BY id DESC LIMIT 12').bind(me.id),
     db.prepare('SELECT slug, kind, created_at FROM marks WHERE user_id = ? ORDER BY created_at DESC').bind(me.id),
@@ -189,43 +189,81 @@ async function myGrowth(env, me) {
     xp: x.xp, level: levelInfo(x.xp), stars: x.stars, badge: x.badge, streak: x.streak, checkins: x.checkins,
     checked: x.last_checkin === kstDay(), manner: x.manner_n >= 3 ? { avg: Math.round((x.manner_sum / x.manner_n) * 10) / 10, n: x.manner_n } : null,
     badges: badges.results, recent: recent.results, marks: marks.results,
-    counts: { reviews: nr.results[0].n, posts: np.results[0].n, adopted: nc.results[0].n },
+    counts: { reviews: nr.results[0].n, posts: np.results[0].n, adopted: nc.results[0].n, attended: x.attended || 0, noshow: x.noshow || 0 },
   });
 }
 
 // ---------- 공개 프로필 ----------
 async function profile(env, nick) {
   const db = env.DB;
-  const u = await db.prepare("SELECT id, nick, region, bio, xp, stars, badge, manner_sum, manner_n, created_at, status FROM users WHERE nick = ? AND status IN ('ok', 'system')").bind(nick).first();
+  const u = await db.prepare("SELECT id, nick, region, bio, xp, stars, badge, manner_sum, manner_n, attended, role, created_at, status FROM users WHERE nick = ? AND status IN ('ok', 'system')").bind(nick).first();
   if (!u) return fail('없는 회원이에요.', 404);
-  const [badges, played, reviews, posts, rank] = await db.batch([
+  const [badges, played, reviews, posts, rank, plays] = await db.batch([
     db.prepare('SELECT badge, created_at FROM user_badges WHERE user_id = ? ORDER BY created_at').bind(u.id),
     db.prepare("SELECT slug FROM marks WHERE user_id = ? AND kind = 'played' ORDER BY created_at DESC").bind(u.id),
     db.prepare('SELECT slug, rating, body, helpful, created_at FROM reviews WHERE user_id = ? AND hidden = 0 ORDER BY id DESC LIMIT 6').bind(u.id),
     db.prepare('SELECT id, cat, title, created_at, comments, likes FROM posts WHERE user_id = ? AND hidden = 0 ORDER BY id DESC LIMIT 6').bind(u.id),
     db.prepare("SELECT COUNT(*) + 1 AS r FROM users WHERE status = 'ok' AND xp > ?").bind(u.xp),
+    db.prepare('SELECT slug, day, players, result FROM plays WHERE user_id = ? AND hidden = 0 ORDER BY id DESC LIMIT 6').bind(u.id),
   ]);
   return json({
     ok: true,
-    user: { nick: u.nick, region: u.region, bio: u.bio, xp: u.xp, level: levelInfo(u.xp), stars: u.stars, fb: u.badge, created_at: u.created_at, sys: u.status === 'system', rank: u.status === 'ok' ? rank.results[0].r : null, manner: u.manner_n >= 3 ? { avg: Math.round((u.manner_sum / u.manner_n) * 10) / 10, n: u.manner_n } : null },
-    badges: badges.results, played: played.results.map((x) => x.slug), reviews: reviews.results, posts: posts.results,
+    user: { nick: u.nick, region: u.region, bio: u.bio, xp: u.xp, level: levelInfo(u.xp), stars: u.stars, fb: u.badge, created_at: u.created_at, sys: u.status === 'system', staff: u.role === 'staff', attended: u.attended || 0, rank: u.status === 'ok' ? rank.results[0].r : null, manner: u.manner_n >= 3 ? { avg: Math.round((u.manner_sum / u.manner_n) * 10) / 10, n: u.manner_n } : null },
+    badges: badges.results, played: played.results.map((x) => x.slug), reviews: reviews.results, posts: posts.results, plays: plays.results,
   });
 }
 
 // ---------- 랭킹 ----------
-async function rank(env, url) {
+// 랭킹: 이번 주·이번 달(지역별)·누적 점수, 받은 별, 후기, 해결사, 출석왕, 기록왕, 지난달 명예의 전당
+async function rank(env, url, me) {
   const db = env.DB;
-  const month = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
-  const monthStart = new Date(`${month}-01T00:00:00+09:00`).toISOString();
-  const [m, all, stars, rev, sol] = await db.batch([
-    db.prepare(`SELECT u.nick, u.xp, u.badge AS fb, SUM(p.pts) AS s FROM points p JOIN users u ON u.id = p.user_id WHERE p.created_at >= ? AND u.status = 'ok' GROUP BY p.user_id ORDER BY s DESC LIMIT 20`).bind(monthStart),
-    db.prepare("SELECT nick, xp, badge AS fb, xp AS s FROM users WHERE status = 'ok' AND xp > 0 ORDER BY xp DESC LIMIT 20"),
+  const today = kstDay();
+  const month = today.slice(0, 7);
+  const ws = weekStartOf(today);
+  const [y, mo] = month.split('-').map(Number);
+  const prev = new Date(Date.UTC(y, mo - 2, 1)).toISOString().slice(0, 7);
+  const region = REGIONS.includes(url.searchParams.get('region')) ? url.searchParams.get('region') : '';
+  const rw = region ? ' AND u.region = ?' : '';
+  const ra = region ? [region] : [];
+  const sumBy = (from, to, extra, args, n) => db.prepare(`SELECT u.nick, u.xp, u.badge AS fb, u.region, SUM(p.pts) AS s FROM points p JOIN users u ON u.id = p.user_id WHERE p.day >= ? AND p.day <= ? AND u.status = 'ok'${extra} GROUP BY p.user_id ORDER BY s DESC, MIN(p.id) LIMIT ${n}`).bind(from, to, ...args);
+  const cntBy = (act, from, n) => db.prepare(`SELECT u.nick, u.xp, u.badge AS fb, COUNT(*) AS s FROM points p JOIN users u ON u.id = p.user_id WHERE p.act = ? AND p.day >= ? AND u.status = 'ok' GROUP BY p.user_id ORDER BY s DESC, MIN(p.id) LIMIT ${n}`).bind(act, from);
+  const [w, m, all, stars, rev, sol, att, logs, hall] = await db.batch([
+    sumBy(ws, addDays(ws, 6), rw, ra, 20),
+    sumBy(`${month}-01`, `${month}-31`, rw, ra, 20),
+    db.prepare(`SELECT u.nick, u.xp, u.badge AS fb, u.region, u.xp AS s FROM users u WHERE u.status = 'ok' AND u.xp > 0${rw} ORDER BY u.xp DESC LIMIT 20`).bind(...ra),
     db.prepare("SELECT nick, xp, badge AS fb, stars AS s FROM users WHERE status = 'ok' AND stars > 0 ORDER BY stars DESC LIMIT 10"),
     db.prepare("SELECT u.nick, u.xp, u.badge AS fb, COUNT(*) AS s FROM reviews r JOIN users u ON u.id = r.user_id WHERE u.status = 'ok' AND r.hidden = 0 GROUP BY r.user_id ORDER BY s DESC LIMIT 10"),
     db.prepare("SELECT u.nick, u.xp, u.badge AS fb, COUNT(*) AS s FROM points p JOIN users u ON u.id = p.user_id WHERE p.act = 'adopted' AND u.status = 'ok' GROUP BY p.user_id ORDER BY s DESC LIMIT 10"),
+    cntBy('attend', `${month}-01`, 10),
+    cntBy('playlog', `${month}-01`, 10),
+    sumBy(`${prev}-01`, `${prev}-31`, '', [], 3),
   ]);
-  void url;
-  return json({ ok: true, month, monthly: m.results, all: all.results, stars: stars.results, reviewers: rev.results, solvers: sol.results });
+  let my = null;
+  if (me) {
+    const pos = async (rows, from, to) => {
+      const mine = await db.prepare('SELECT COALESCE(SUM(pts), 0) AS s FROM points WHERE user_id = ? AND day >= ? AND day <= ?').bind(me.id, from, to).first();
+      if (!mine.s) return { s: 0, r: null };
+      const ahead = await db.prepare("SELECT COUNT(*) AS n FROM (SELECT p.user_id, SUM(p.pts) AS s FROM points p JOIN users u ON u.id = p.user_id WHERE p.day >= ? AND p.day <= ? AND u.status = 'ok' GROUP BY p.user_id HAVING s > ?)").bind(from, to, mine.s).first();
+      return { s: mine.s, r: ahead.n + 1 };
+    };
+    const allR = await db.prepare("SELECT COUNT(*) + 1 AS r FROM users WHERE status = 'ok' AND xp > ?").bind(me.xp || 0).first();
+    my = { week: await pos(w, ws, addDays(ws, 6)), month: await pos(m, `${month}-01`, `${month}-31`), all: { s: me.xp || 0, r: me.xp ? allR.r : null } };
+  }
+  return json({ ok: true, month, week: { from: ws, to: addDays(ws, 6) }, prev, region, weekly: w.results, monthly: m.results, all: all.results, stars: stars.results, reviewers: rev.results, solvers: sol.results, attend: att.results, loggers: logs.results, hall: hall.results, my });
+}
+
+// 배지 도감: 배지마다 받은 사람 비율
+async function badgeStats(env, me) {
+  const db = env.DB;
+  const [tot, rows, mine] = await db.batch([
+    db.prepare("SELECT COUNT(*) AS n FROM users WHERE status = 'ok'"),
+    db.prepare("SELECT b.badge, COUNT(*) AS n FROM user_badges b JOIN users u ON u.id = b.user_id WHERE u.status = 'ok' GROUP BY b.badge"),
+    db.prepare('SELECT badge, created_at FROM user_badges WHERE user_id = ?').bind(me ? me.id : 0),
+  ]);
+  const total = tot.results[0].n || 0;
+  const by = {};
+  rows.results.forEach((r) => { by[r.badge] = { n: r.n, pct: total ? Math.round((r.n / total) * 1000) / 10 : 0 }; });
+  return json({ ok: true, total, stats: by, mine: mine.results }, 200, { 'cache-control': 'private, max-age=30' });
 }
 
 // ---------- 알림 ----------
@@ -258,7 +296,8 @@ export async function social(request, env, route, parts, me) {
   if (route === 'growth' && m === 'GET') return needMe() || myGrowth(env, me);
   if (route === 'sync' && m === 'POST') return needMe() || syncSaved(env, request, me, await gameSet(env, request) || {});
   if (route === 'users' && parts[0] && m === 'GET') return profile(env, oneLine(decodeURIComponent(parts[0]), 20));
-  if (route === 'rank' && m === 'GET') return rank(env, url);
+  if (route === 'rank' && m === 'GET') return rank(env, url, me);
+  if (route === 'badges' && m === 'GET') return badgeStats(env, me);
   if (route === 'notes') {
     if (!me) return needMe();
     if (m === 'GET') return notes(env, me);

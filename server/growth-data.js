@@ -37,31 +37,97 @@ export const RULES = {
   typetest: [10, 1, '보드게임 취향 테스트 하기'],
   cup: [3, 1, '보드게임 월드컵 끝까지 하기'],
   quiz: [3, 5, '이야기·상식 퀴즈 다 맞히기'],
+  attend: [5, 3, '정모·번개 출석 확인'],
+  host_done: [10, 2, '내가 연 일정이 2명 이상 모여 열림'],
+  playlog: [3, 5, '플레이 기록 남기기'],
+  quiz_day: [2, 1, '오늘의 룰 퀴즈 풀기'],
+  quiz_perfect: [5, 1, '오늘의 룰 퀴즈 다 맞히기'],
+  mission_day: [5, 1, '오늘의 미션 세 개 모두 완료'],
+  mission_week: [20, 1, '이번 주 도전 세 개 모두 완료'],
+  bingo_line: [10, 0, '이달의 빙고 한 줄 완성'],
+  bingo_full: [30, 0, '이달의 빙고 아홉 칸 모두 완성'],
+  store_ok: [20, 0, '등록한 매장이 승인됨'],
+  admin: [0, 0, '운영팀이 준 점수'],
 };
+
+// 오늘의 미션 (하루 세 개: 출석 + 아래에서 두 개를 날짜로 골라요)
+// [key, 점수 기록 이름들, 목표 횟수, 문구, 바로 가기]
+export const DAY_FIXED = ['checkin', ['checkin'], 1, '출석 체크하기', '/community/missions/'];
+export const DAY_POOL = [
+  ['played', ['played'], 1, '해 본 게임 한 개 체크하기', '/games/'],
+  ['rate', ['rate'], 1, '게임 하나에 별점 남기기', '/games/'],
+  ['comment', ['comment'], 1, '댓글 한 개 남기기', '/community/board/'],
+  ['vote', ['vote'], 1, '투표에 참여하기', '/community/board/?cat=poll'],
+  ['quizday', ['quiz_day'], 1, '오늘의 룰 퀴즈 풀기', '/community/missions/#quiz'],
+  ['squiz', ['quiz'], 1, '보드게임 이야기 퀴즈 다 맞히기', '/stories/'],
+  ['playlog', ['playlog'], 1, '플레이 기록 한 개 남기기', '/community/plays/'],
+];
+// 이번 주 도전 (월~일, 세 개를 주마다 골라요)
+export const WEEK_POOL = [
+  ['checkin5', ['checkin'], 5, '닷새 출석하기', '/community/missions/'],
+  ['played3', ['played'], 3, '해 본 게임 세 개 체크하기', '/games/'],
+  ['comment5', ['comment'], 5, '댓글 다섯 개 남기기', '/community/board/'],
+  ['review1', ['review'], 1, '후기 한 개 쓰기', '/games/'],
+  ['join1', ['join'], 1, '번개·정모 한 번 참여 신청하기', '/community/events/'],
+  ['playlog3', ['playlog'], 3, '플레이 기록 세 개 남기기', '/community/plays/'],
+  ['post1', ['post'], 1, '게시판에 글 한 개 쓰기', '/community/write/?t=post'],
+  ['quiz3', ['quiz_day'], 3, '오늘의 룰 퀴즈 사흘 풀기', '/community/missions/#quiz'],
+];
+// 이달의 빙고 아홉 칸 (자리는 달마다 섞여요)
+export const BINGO = [
+  ['checkin10', ['checkin'], 10, '출석 10일'],
+  ['trad1', ['trad'], 1, '전통놀이 해 봤어요 1'],
+  ['review2', ['review'], 2, '후기 2개'],
+  ['join1', ['join'], 1, '번개·정모 참여'],
+  ['playlog3', ['playlog'], 3, '플레이 기록 3개'],
+  ['vote3', ['vote'], 3, '투표 3번'],
+  ['quiz5', ['quiz_day'], 5, '오늘의 퀴즈 5일'],
+  ['comment10', ['comment'], 10, '댓글 10개'],
+  ['played5', ['played'], 5, '새로 해 본 게임 5개'],
+];
 
 // 배지: key, 이름, 받는 조건, 아이콘, 색
 export const BADGES = [
-  { key: 'welcome', name: '첫 발자국', desc: '룰룰에 가입했어요', icon: 'flag', color: '#55B9A7' },
-  { key: 'checkin7', name: '일주일 개근', desc: '7일 연속 출석했어요', icon: 'fire', color: '#F05B48' },
-  { key: 'checkin30', name: '단골손님', desc: '출석을 30번 했어요', icon: 'cal', color: '#E8A93A' },
-  { key: 'review1', name: '첫 후기', desc: '게임 후기를 처음 남겼어요', icon: 'pen', color: '#55B9A7' },
-  { key: 'review10', name: '후기 장인', desc: '후기를 10개 남겼어요', icon: 'pen', color: '#7A5AC8' },
-  { key: 'played10', name: '도감 10', desc: '해 본 게임이 10개가 됐어요', icon: 'cards', color: '#3E9C8B' },
-  { key: 'played30', name: '도감 30', desc: '해 본 게임이 30개가 됐어요', icon: 'cards', color: '#F08A3E' },
-  { key: 'playedall', name: '도감 완성', desc: '룰룰의 모든 게임을 해 봤어요', icon: 'crown', color: '#C99A1E' },
-  { key: 'trad5', name: '전통놀이 지킴이', desc: '전통놀이를 5가지 해 봤어요', icon: 'yut', color: '#D9435F' },
-  { key: 'solver1', name: '규칙 해결사', desc: '답변이 처음 채택됐어요', icon: 'check', color: '#55B9A7' },
-  { key: 'solver5', name: '룰 박사', desc: '답변이 5번 채택됐어요', icon: 'book', color: '#233552' },
-  { key: 'vote1', name: '한 표', desc: '투표에 처음 참여했어요', icon: 'vote', color: '#E8A93A' },
-  { key: 'post10', name: '이야기꾼', desc: '게시판에 글을 10개 썼어요', icon: 'chat', color: '#F08A3E' },
-  { key: 'star50', name: '인기쟁이', desc: '받은 별이 50개가 됐어요', icon: 'star', color: '#F05B48' },
-  { key: 'host', name: '모임장', desc: '보드게임 모임을 만들었어요', icon: 'people', color: '#233552' },
-  { key: 'meet5', name: '모임 단골', desc: '정모·번개에 5번 참여했어요', icon: 'meeple', color: '#3E9C8B' },
-  { key: 'manner', name: '매너 플레이어', desc: '매너 별점 4.5 이상 (평가 5개 이상)', icon: 'heart', color: '#D9435F' },
-  { key: 'taste', name: '취향 발견', desc: '보드게임 취향 테스트를 해 봤어요', icon: 'compass', color: '#7A5AC8' },
-  { key: 'cup1', name: '월드컵 심판', desc: '보드게임 월드컵에서 우승 게임을 골랐어요', icon: 'medal', color: '#E8A93A' },
-  { key: 'story10', name: '이야기 박사', desc: '보드게임 이야기 퀴즈 10개를 다 맞혔어요', icon: 'book', color: '#3E9C8B' },
+  { key: 'welcome', tier: 1, name: '첫 발자국', desc: '룰룰에 가입했어요', icon: 'flag', color: '#55B9A7' },
+  { key: 'checkin7', tier: 2, name: '일주일 개근', desc: '7일 연속 출석했어요', icon: 'fire', color: '#F05B48' },
+  { key: 'checkin30', tier: 3, name: '단골손님', desc: '출석을 30번 했어요', icon: 'cal', color: '#E8A93A' },
+  { key: 'review1', tier: 1, name: '첫 후기', desc: '게임 후기를 처음 남겼어요', icon: 'pen', color: '#55B9A7' },
+  { key: 'review10', tier: 3, name: '후기 장인', desc: '후기를 10개 남겼어요', icon: 'pen', color: '#7A5AC8' },
+  { key: 'played10', tier: 2, name: '도감 10', desc: '해 본 게임이 10개가 됐어요', icon: 'cards', color: '#3E9C8B' },
+  { key: 'played30', tier: 3, name: '도감 30', desc: '해 본 게임이 30개가 됐어요', icon: 'cards', color: '#F08A3E' },
+  { key: 'playedall', tier: 4, name: '도감 완성', desc: '룰룰의 모든 게임을 해 봤어요', icon: 'crown', color: '#C99A1E' },
+  { key: 'trad5', tier: 2, name: '전통놀이 지킴이', desc: '전통놀이를 5가지 해 봤어요', icon: 'yut', color: '#D9435F' },
+  { key: 'solver1', tier: 2, name: '규칙 해결사', desc: '답변이 처음 채택됐어요', icon: 'check', color: '#55B9A7' },
+  { key: 'solver5', tier: 3, name: '룰 박사', desc: '답변이 5번 채택됐어요', icon: 'book', color: '#233552' },
+  { key: 'vote1', tier: 1, name: '한 표', desc: '투표에 처음 참여했어요', icon: 'vote', color: '#E8A93A' },
+  { key: 'post10', tier: 2, name: '이야기꾼', desc: '게시판에 글을 10개 썼어요', icon: 'chat', color: '#F08A3E' },
+  { key: 'star50', tier: 3, name: '인기쟁이', desc: '받은 별이 50개가 됐어요', icon: 'star', color: '#F05B48' },
+  { key: 'host', tier: 2, name: '모임장', desc: '보드게임 모임을 만들었어요', icon: 'people', color: '#233552' },
+  { key: 'meet5', tier: 2, name: '모임 단골', desc: '정모·번개에 5번 참여했어요', icon: 'meeple', color: '#3E9C8B' },
+  { key: 'manner', tier: 3, name: '매너 플레이어', desc: '매너 별점 4.5 이상 (평가 5개 이상)', icon: 'heart', color: '#D9435F' },
+  { key: 'taste', tier: 1, name: '취향 발견', desc: '보드게임 취향 테스트를 해 봤어요', icon: 'compass', color: '#7A5AC8' },
+  { key: 'cup1', tier: 1, name: '월드컵 심판', desc: '보드게임 월드컵에서 우승 게임을 골랐어요', icon: 'medal', color: '#E8A93A' },
+  { key: 'story10', tier: 3, name: '이야기 박사', desc: '보드게임 이야기 퀴즈 10개를 다 맞혔어요', icon: 'book', color: '#3E9C8B' },
+  { key: 'checkin100', tier: 4, name: '룰룰 지박령', desc: '출석을 100번 했어요', icon: 'cal', color: '#C99A1E' },
+  { key: 'attend1', tier: 1, name: '첫 출석', desc: '정모·번개에서 처음 출석 확인을 받았어요', icon: 'check', color: '#55B9A7' },
+  { key: 'attend10', tier: 3, name: '모임 개근러', desc: '정모·번개 출석 확인을 10번 받았어요', icon: 'people', color: '#F05B48' },
+  { key: 'host1', tier: 2, name: '번개 개시', desc: '내가 연 일정이 처음으로 열렸어요', icon: 'fire', color: '#F08A3E' },
+  { key: 'host10', tier: 4, name: '든든한 모임장', desc: '내가 연 일정이 10번 열렸어요', icon: 'crown', color: '#233552' },
+  { key: 'guide1', tier: 2, name: '첫 판 안내자', desc: '‘처음이어도 괜찮아요’ 일정을 열어 성사시켰어요', icon: 'heart', color: '#55B9A7' },
+  { key: 'log1', tier: 1, name: '첫 기록', desc: '플레이 기록을 처음 남겼어요', icon: 'pen', color: '#E8A93A' },
+  { key: 'log30', tier: 3, name: '기록광', desc: '플레이 기록을 30개 남겼어요', icon: 'book', color: '#7A5AC8' },
+  { key: 'party10', tier: 2, name: '파티의 주인공', desc: '파티 게임을 10가지 해 봤어요', icon: 'chat', color: '#F05B48' },
+  { key: 'strategy10', tier: 3, name: '전략가의 길', desc: '전략 게임을 10가지 해 봤어요', icon: 'rook', color: '#233552' },
+  { key: 'family10', tier: 2, name: '온 가족 플레이어', desc: '가족 게임을 10가지 해 봤어요', icon: 'people', color: '#3E9C8B' },
+  { key: 'mission7', tier: 2, name: '미션 수집가', desc: '오늘의 미션을 일곱 번 모두 끝냈어요', icon: 'check', color: '#F08A3E' },
+  { key: 'week1', tier: 2, name: '주간 도전자', desc: '이번 주 도전을 처음 모두 끝냈어요', icon: 'medal', color: '#E8A93A' },
+  { key: 'bingo1', tier: 2, name: '빙고!', desc: '이달의 빙고 한 줄을 처음 완성했어요', icon: 'star', color: '#55B9A7' },
+  { key: 'bingoall', tier: 4, name: '빙고 마스터', desc: '이달의 빙고 아홉 칸을 모두 채웠어요', icon: 'crown', color: '#C99A1E' },
+  { key: 'quiz7', tier: 3, name: '룰 퀴즈왕', desc: '오늘의 룰 퀴즈를 일곱 번 다 맞혔어요', icon: 'compass', color: '#7A5AC8' },
+  { key: 'comment50', tier: 3, name: '수다쟁이', desc: '댓글을 50개 남겼어요', icon: 'chat', color: '#3E9C8B' },
+  { key: 'store1', tier: 3, name: '매장 파트너', desc: '룰룰에 매장을 등록하고 승인받았어요', icon: 'table', color: '#D9435F' },
 ];
+export const TIERS = { 1: '브론즈', 2: '실버', 3: '골드', 4: '레전드' };
 
 export function levelOf(xp, LEVELS) {
   let cur = LEVELS[0];
@@ -112,5 +178,6 @@ export function emblemSVG(info, size, glyphFn) {
 // 배지 그림: 동그란 메달
 export function badgeSVG(b, size, locked, glyphFn) {
   const c = locked ? '#C9CDD6' : b.color;
-  return `<svg class="badge-ico${locked ? ' locked' : ''}" width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="26" r="20" fill="#233552" opacity="${locked ? 0.08 : 0.16}"/><circle cx="24" cy="24" r="20" fill="${locked ? '#F1F2F5' : '#FFF9EF'}" stroke="${locked ? '#C9CDD6' : '#233552'}" stroke-width="2.2"/><circle cx="24" cy="24" r="14.5" fill="${c}"/><g transform="translate(12 12)" color="#fff">${glyphFn(locked ? 'lock' : b.icon)}</g></svg>`;
+  const ring = locked ? '#C9CDD6' : ({ 1: '#B9814E', 2: '#8C99AD', 3: '#D9A21E', 4: '#7A5AC8' })[b.tier || 1];
+  return `<svg class="badge-ico${locked ? ' locked' : ''}" width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="26" r="20" fill="#233552" opacity="${locked ? 0.08 : 0.16}"/><circle cx="24" cy="24" r="20" fill="${locked ? '#F1F2F5' : '#FFF9EF'}" stroke="${ring}" stroke-width="3"/><circle cx="24" cy="24" r="14.5" fill="${c}"/><g transform="translate(12 12)" color="#fff">${glyphFn(locked ? 'lock' : b.icon)}</g></svg>`;
 }
