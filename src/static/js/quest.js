@@ -252,6 +252,7 @@
         '<div class="chips" role="radiogroup" aria-label="종류">' + [['', '전체']].concat(Object.keys(KINDS).map(function (k) { return [k, KINDS[k].split('·')[0]]; })).map(function (k) { return '<button type="button" class="chip" role="radio" aria-checked="' + (state.kind === k[0]) + '" data-kind="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>' +
         '<form class="cm-search" data-search><label class="sr" for="st-q">매장 찾기</label><input id="st-q" type="search" placeholder="매장 이름, 동네, 역 이름" maxlength="30"><button class="btn btn-sub btn-sm" type="submit">찾기</button></form></div>' +
         (state.game && gm[state.game] ? '<p class="cm-gamefilter"><a class="pill" href="/games/' + state.game + '/">' + esc(gm[state.game].n) + '</a> 있는 매장만 보고 있어요. <a href="/stores/">전체 보기</a></p>' : '') +
+        '<p class="pl-promo">' + ico('i-pin') + '<span>여기는 룰룰에 직접 등록한 매장이에요. 전국 보드게임카페와 도서관 보드게임 대출까지 찾으려면 <a href="/places/">전국 보드게임 공간 찾기</a>를 보세요.</span></p>' +
         '<div data-list><p class="muted">불러오는 중이에요</p></div>' +
         '<aside class="tip-box store-cta"><h2 class="h3">' + ico('i-store') + '매장을 운영하고 계신가요?</h2><p>보드게임카페, 무인 보드게임카페, 게임 파티룸을 룰룰에 무료로 올릴 수 있어요. 보유 게임을 적어 두면 게임 페이지의 ‘이 게임을 할 수 있는 매장’에 나오고, 번개를 여는 사람이 만날 곳으로 고를 수 있어요.</p><a class="btn btn-main" href="/stores/apply/">매장 등록 신청</a></aside>';
       var list = $('[data-list]', b);

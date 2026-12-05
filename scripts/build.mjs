@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VISUALS, frameSVG } from '../src/visual/index.mjs';
+import { makeWhitepaper } from './whitepaper.mjs';
 import { LEVELS as GROW_LEVELS, RULES as GROW_RULES, BADGES as GROW_BADGES, TIERS as GROW_TIERS, DAY_FIXED, DAY_POOL, WEEK_POOL, BINGO as GROW_BINGO, levelOf, glyph, emblemSVG, badgeSVG } from '../server/growth-data.js';
 import { makeFun } from './fun.mjs';
 
@@ -294,6 +295,7 @@ const NAV = [
   ['/recommend/', '추천'],
   ['/test/', '취향 테스트'],
   ['/stories/', '보드게임 이야기'],
+  ['/whitepaper/', '백서'],
   ['/traditional/', '전통놀이'],
   ['/shop/', '보드게임몰'],
   ['/community/', '커뮤니티'],
@@ -343,7 +345,9 @@ function footer() {
 <a href="/plan/">모임 게임 짜기</a>
 <a href="/chart/">룰룰 차트</a>
 <a href="/community/missions/">오늘의 미션·퀴즈</a>
-<a href="/stores/">보드게임카페·매장</a>
+<a href="/whitepaper/">보드게임 백서</a>
+<a href="/places/">전국 보드게임카페 찾기</a>
+<a href="/stores/">룰룰 매장</a>
 <a href="/learn/">처음이라면</a>
 <a href="/shop/">보드게임몰</a>
 <a href="/community/">커뮤니티</a>
@@ -575,6 +579,7 @@ ${ids.map((id) => { const it = SHOP.items[id]; return `<li class="buy-item${it.i
 
 // ---------- 재미로 알아보기 (scripts/fun.mjs) ----------
 const FUN = makeFun({ ROOT, layout, esc, pic, tile, gameCard, bySlug, games, sortedGames, icon, buyBox, abs, cfg, GROUPS, LEVELS, playersText, minutesText, VISUALS, frameSVG, bare, josa, GROW_RULES, popular: content.popular, BRAND_IMG, SEO, datesOf });
+const WP = makeWhitepaper({ ROOT, layout, esc, abs, cfg, icon, bySlug, buyBox, bare });
 if (FUN.problems.length) {
   console.error('\n이야기·테스트 원고에서 고칠 곳이 있어요:\n- ' + FUN.problems.join('\n- '));
   process.exit(1);
@@ -725,6 +730,7 @@ ${house}
 </section>
 
 ${FUN.gameStoryBox(g)}
+${WP.gameBox(g)}
 <section class="faq-sec" id="faq" aria-labelledby="faq-title">
 <h2 class="h2" id="faq-title">${esc(seo.n)} 자주 묻는 질문</h2>
 <div class="faq-list">${faqItems.map((x, i) => `<details class="faq"${i < 2 ? ' open' : ''}><summary>${esc(x.q)}</summary><p>${esc(x.a)}</p></details>`).join('')}</div>
@@ -930,6 +936,13 @@ ${pic('dice-search', '', '')}
 <div class="trad-links">${trad.map((g) => `<a class="pill" href="/games/${g.slug}/">${esc(g.name)}</a>`).join('')}</div>
 <a class="btn btn-main" href="/games/yutnori/#house">우리 집 윷놀이 규칙 정하기</a>
 </div>
+</div>
+</section>
+
+<section class="sec wp-band">
+<div class="wrap wp-band-grid">
+<a class="wp-band-card wp-band-book" href="/whitepaper/"><span class="wp-kicker">새로 나왔어요 · 제1권</span><b>룰룰 보드게임 백서</b><span>윷놀이와 장기부터 커피 러시, 오딘, 카탄, 스카이 팀까지. 한국 ${WP.count.entries - 28}종과 세계 28종이 어디서 시작됐고 누구와 하면 좋은지, 사기 전에 무엇을 볼지 정리했어요.</span><span class="more-link">백서 읽기</span></a>
+<a class="wp-band-card wp-band-place" href="/places/"><span class="wp-kicker">한 판 해 보고 사고 싶다면</span><b>전국 보드게임카페 ${WP.count.places}곳</b><span>서울, 경기, 부산 등 17개 시·도의 보드게임카페와 도서관 보드게임 대출, 청소년 시설을 지역별로 모았어요. 지도 링크와 전화까지 한 번에.</span><span class="more-link">가까운 곳 찾기</span></a>
 </div>
 </section>
 
@@ -2012,6 +2025,10 @@ write('terms/index.html', termsPage());
 write('privacy/index.html', privacyPage());
 write('community/rules/index.html', communityRulesPage());
 for (const [f, html] of FUN.pages) write(f, html);
+for (const [f, html] of WP.pages) write(f, html);
+write('data/places.json', WP.data);
+fs.mkdirSync(path.join(OUT, 'assets', 'files'), { recursive: true });
+for (const f of fs.readdirSync(path.join(ROOT, 'content', 'files'))) fs.copyFileSync(path.join(ROOT, 'content', 'files', f), path.join(OUT, 'assets', 'files', f));
 for (const [f, svg] of FUN.frames) write(f, svg);
 // 네이버 사이트 소유 확인 파일 (함수가 먼저 답하지만, 정적 파일도 함께 둬요)
 write('naver166f723b5ee950517c79af0092638755.html', 'naver-site-verification: naver166f723b5ee950517c79af0092638755.html');
@@ -2066,6 +2083,7 @@ const urls = [
   ...games.map((g) => [`/games/${g.slug}/`, 'weekly', '0.9', gameDay(g), ogOf(g)]),
   ...content.collections.map((c) => [`/collections/${c.slug}/`, 'weekly', '0.8', today]),
   ...FUN.urls,
+  ...WP.urls,
 ];
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
@@ -2117,7 +2135,10 @@ ${cfg.siteName}은 보드게임과 전통놀이의 규칙을 우리 말로 다�
 - [보드게임이 처음이라면](${abs('/learn/')}): 시작하는 순서와 기본 용어
 - [보드게임 용어 사전](${abs('/glossary/')}): 트릭 테이킹, 덱 빌딩, 드래프트, 무게감 등 ${glossary.length}가지 용어의 뜻과 예시 게임
 - [모임 게임 짜기](${abs('/plan/')}): 인원·시간에 맞춘 게임 순서
+- [룰룰 보드게임 백서 제1권](${abs('/whitepaper/')}): 한국 18종·세계 28종 보드게임의 유래, 진행, 구매 전 확인할 점
+- [전국 보드게임카페·보드게임 공간](${abs('/places/')}): 17개 시·도 ${WP.count.places}곳, 주소·전화·지도 링크
 
+${WP.llms}
 ## 상황별 추천
 ${content.collections.map((c) => `- [${colH1(c)} ${c.games.length}가지](${abs(`/collections/${c.slug}/`)}): ${c.lead}`).join('\n')}
 
@@ -2178,7 +2199,7 @@ ${content.collections.map((c) => `<item>
 <description>${xesc(`${c.lead} ${c.games.slice(0, 6).map((s2) => bare(bySlug[s2].name)).join(', ')} 등`)}</description>
 <pubDate>${rfc822('2026-11-23')}</pubDate>
 </item>`).join('\n')}
-${FUN.rss.map((r) => `<item>
+${[...FUN.rss, ...WP.rss].map((r) => `<item>
 <title>${xesc(r.title)}</title>
 <link>${abs(r.link)}</link>
 <guid isPermaLink="true">${abs(r.link)}</guid>
