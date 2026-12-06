@@ -196,16 +196,17 @@ ${table(F.intro.order, '읽는 순서')}
   const nv = (x) => x.nv || `https://map.naver.com/p/search/${q(`${x.n} ${x.a}`)}`;
   const kk = (x) => x.kk || `https://map.kakao.com/link/search/${q(`${x.n} ${x.a}`)}`;
   const gg = (x) => x.gg || `https://www.google.com/maps/search/?api=1&query=${q(`${x.n} ${x.a}`)}`;
-  const placeLi = (x) => `<li class="pl-item" data-n="${esc(`${x.n} ${x.a} ${x.b}`.toLowerCase())}" data-g="${x.g}">
+  const placeLi = (x) => `<li class="pl-item" data-n="${esc(`${x.n} ${x.a} ${x.b}`.toLowerCase())}" data-g="${x.g}" data-pid="${esc(x.id)}">
 <div class="pl-top"><b class="pl-n">${esc(x.n)}</b><span class="pl-k pl-k-${x.g}">${esc(x.k)}</span></div>
 <p class="pl-a">${icon('i-pin')}${esc(x.a)}</p>
 ${x.m ? `<p class="pl-m">${esc(x.m)}</p>` : ''}
-<p class="pl-links">${x.t ? `<a href="tel:${esc(x.t.replace(/[^0-9]/g, ''))}">${esc(x.t)}</a>` : ''}<a href="${esc(nv(x))}" target="_blank" rel="noopener nofollow">네이버지도</a><a href="${esc(kk(x))}" target="_blank" rel="noopener nofollow">카카오맵</a><a href="${esc(gg(x))}" target="_blank" rel="noopener nofollow">구글지도</a>${x.src ? `<a class="pl-src" href="${esc(x.src)}" target="_blank" rel="noopener nofollow">근거: ${esc(x.basis)}</a>` : ''}</p>
+<p class="pl-links">${x.t ? `<a href="tel:${esc(x.t.replace(/[^0-9]/g, ''))}">${esc(x.t)}</a>` : ''}<a href="${esc(nv(x))}" target="_blank" rel="noopener nofollow">네이버지도</a><a href="${esc(kk(x))}" target="_blank" rel="noopener nofollow">카카오맵</a><a href="${esc(gg(x))}" target="_blank" rel="noopener nofollow">구글지도</a>${x.src ? `<a class="pl-src" href="${esc(x.src)}" target="_blank" rel="noopener nofollow">근거: ${esc(x.basis)}</a>` : ''}<button type="button" class="link-btn pl-fix" data-pfix>정보가 달라요</button></p>
 </li>`;
   const counts = Object.fromEntries(REG_ORDER.map((r) => [r, PL.filter((x) => x.r === r).length]));
   const brands = {};
   PL.forEach((x) => { if (x.b) brands[x.b] = (brands[x.b] || 0) + 1; });
   const notice = `<p class="pl-notice">${icon('i-check')}<span>브랜드 공식 매장 안내나 운영기관 자료로 상호와 주소를 확인한 곳이에요(${P.checked.slice(0, 4)}년 ${Number(P.checked.slice(5, 7))}월 ${Number(P.checked.slice(8))}일 기준). 영업시간과 휴무, 폐업·이전은 바뀔 수 있으니 방문 전에 지도나 전화로 꼭 확인해 주세요. 전국의 모든 매장을 담은 목록은 아니에요.</span></p>`;
+  const cityPath = (r, c) => (PL.filter((x) => x.r === r && x.c === c).length >= 3 ? `/places/${REG[r]}/${encodeURIComponent(c.replace(/\s+/g, '-'))}/` : '');
   for (const r of REG_ORDER) {
     const list = PL.filter((x) => x.r === r);
     if (!list.length) continue;
@@ -221,7 +222,7 @@ ${x.m ? `<p class="pl-m">${esc(x.m)}</p>` : ''}
 <section class="wrap pl-page" data-plpage>
 ${notice}
 <label class="pl-search"><span class="sr">${esc(r)} 안에서 찾기</span><input type="search" placeholder="매장 이름, 동네, 브랜드로 찾기" data-plq></label>
-${cities.map((c) => `<h2 class="h2 pl-city" id="c-${esc(c.replace(/\s+/g, '-'))}">${esc(r)} ${esc(c)} <small>${list.filter((x) => x.c === c).length}곳</small></h2>
+${cities.map((c) => `<h2 class="h2 pl-city" id="c-${esc(c.replace(/\s+/g, '-'))}">${cityPath(r, c) ? `<a href="${cityPath(r, c)}">${esc(r)} ${esc(c)}</a>` : `${esc(r)} ${esc(c)}`} <small>${list.filter((x) => x.c === c).length}곳</small></h2>
 <ul class="pl-list">${list.filter((x) => x.c === c).map(placeLi).join('')}</ul>`).join('\n')}
 <p class="pl-empty muted" data-plempty hidden>찾는 곳이 없어요. 다른 이름으로 찾아보세요.</p>
 <div class="tip-box"><h2 class="h2">매장을 운영하고 계신가요?</h2><p>목록의 정보가 바뀌었거나 빠진 곳이 있으면 <a href="/contact/?kind=etc">알려 주세요</a>. 룰룰 회원이라면 <a href="/stores/apply/">룰룰 매장으로 등록</a>해서 보유 게임과 번개 일정을 직접 올릴 수 있어요.</p></div>
@@ -237,6 +238,85 @@ ${cities.map((c) => `<h2 class="h2 pl-city" id="c-${esc(c.replace(/\s+/g, '-'))}
     })]);
     urls.push([p, 'weekly', '0.7', P.checked]);
   }
+  // 시·군·구 페이지 (3곳 이상)
+  const cityUrl = {};
+  for (const r of REG_ORDER) {
+    const list = PL.filter((x) => x.r === r);
+    const cities = [...new Set(list.map((x) => x.c))];
+    for (const c of cities) {
+      const items = list.filter((x) => x.c === c);
+      if (items.length < 3) continue;
+      const p = `/places/${REG[r]}/${encodeURIComponent(c.replace(/\s+/g, '-'))}/`;
+      cityUrl[`${r}|${c}`] = p;
+      const trail = [['홈', '/'], ['보드게임 공간 찾기', '/places/'], [r, `/places/${REG[r]}/`], [c, p]];
+      const short = c.split(' ').pop();
+      const brandsHere = [...new Set(items.map((x) => x.b).filter(Boolean))].slice(0, 4);
+      const body = `<section class="page-head"><div class="wrap">${crumbs(trail)}
+<h1 class="page-title">${esc(r)} ${esc(c)} 보드게임카페 ${items.length}곳</h1>
+<p class="page-lead">${esc(c)}에서 보드게임을 할 수 있는 곳이에요.${brandsHere.length ? ` ${brandsHere.map(esc).join(', ')} 같은 매장이 있어요.` : ''} 지도 링크로 위치를 보고, 가기 전에 전화로 영업 여부를 확인해 주세요.</p>
+</div></section>
+<section class="wrap pl-page" data-plpage>
+${notice}
+<label class="pl-search"><span class="sr">${esc(c)} 안에서 찾기</span><input type="search" placeholder="매장 이름, 동, 브랜드로 찾기" data-plq></label>
+<h2 class="h2 pl-city">${esc(c)} <small>${items.length}곳</small></h2>
+<ul class="pl-list">${items.map(placeLi).join('')}</ul>
+<p class="pl-empty muted" data-plempty hidden>찾는 곳이 없어요.</p>
+<div class="tip-box"><h2 class="h2">보드게임카페에서 무엇을 할까요?</h2><p>처음 만난 사람들과는 <a href="/collections/first-meeting/">처음 만난 사이 추천 게임</a>, 둘이라면 <a href="/collections/two-players/">2인 보드게임</a>을 보세요. 모임 시간에 맞춰 <a href="/plan/">게임 순서를 짜 주는 기능</a>도 있어요. ${esc(short)}에서 같이 할 사람을 찾는다면 <a href="/community/events/?region=${encodeURIComponent(r)}">${esc(r)} 정모·번개</a>를 둘러보세요.</p></div>
+<p><a class="more-link" href="/places/${REG[r]}/">${esc(r)} 전체 ${list.length}곳 보기</a></p>
+</section>`;
+      pages.push([`places/${REG[r]}/${c.replace(/\s+/g, '-')}/index.html`, layout({
+        title: `${short} 보드게임카페 ${items.length}곳 | ${r} ${c} 보드게임 공간 - ${cfg.siteName}`,
+        description: `${r} ${c} 보드게임카페와 보드게임 공간 ${items.length}곳의 주소, 전화, 지도 링크를 모았어요. ${items.slice(0, 3).map((x) => x.n).join(', ')} 등.`,
+        keywords: [`${short} 보드게임카페`, `${short} 보드게임`, `${r} ${short} 보드게임카페`],
+        path: p, body, scripts: ['wp.js'],
+        jsonld: [crumbLD(trail), { '@context': 'https://schema.org', '@type': 'ItemList', name: `${c} 보드게임카페`, numberOfItems: items.length, itemListElement: items.map((x, i) => ({ '@type': 'ListItem', position: i + 1, item: { '@type': x.g === 'cafe' ? 'EntertainmentBusiness' : 'Place', name: x.n, address: { '@type': 'PostalAddress', streetAddress: x.a, addressRegion: r, addressCountry: 'KR' }, ...(x.t ? { telephone: x.t } : {}) } })) }],
+      })]);
+      urls.push([p, 'monthly', '0.6', P.checked]);
+    }
+  }
+  // 많이 찾는 동네 (상권) 페이지
+  const AREAS = [
+    ['hongdae', '홍대·합정·연남', '서울', ['홍대', '합정', '연남', '상수'], ['서교동', '동교동', '연남동', '합정동', '홍익로', '어울마당로', '와우산로', '잔다리로', '양화로'], '홍대입구역, 합정역, 연남동 주변'],
+    ['gangnam', '강남역·신논현', '서울', ['강남역', '신논현', '강남점', '강남2호', '강남대로'], ['강남대로', '테헤란로1', '서초대로77'], '강남역, 신논현역, 역삼역 주변'],
+    ['konkuk', '건대입구', '서울', ['건대', '건국대'], ['화양동', '아차산로', '능동로'], '건대입구역과 어린이대공원 주변'],
+    ['sinchon', '신촌·이대', '서울', ['신촌', '이대'], ['창천동', '대현동', '연세로', '신촌로', '명물길'], '신촌역, 이대역 주변'],
+    ['daehakro', '대학로·혜화', '서울', ['대학로', '혜화'], ['명륜', '동숭동', '혜화동', '대학로'], '혜화역과 마로니에공원 주변'],
+    ['jamsil', '잠실·송파', '서울', ['잠실', '송파'], ['잠실', '올림픽로', '석촌'], '잠실역, 석촌호수 주변'],
+    ['suwon', '수원역·인계동', '경기', ['수원역', '인계'], ['인계동', '매산로', '팔달구'], '수원역, 인계동, 나혜석거리 주변'],
+    ['bundang', '분당 서현·야탑·정자', '경기', ['서현', '야탑', '정자', '분당'], ['서현동', '야탑동', '정자동', '분당구'], '서현역, 야탑역, 정자역 주변'],
+    ['bupyeong', '부평', '인천', ['부평'], ['부평동', '부평문화로', '부평구'], '부평역과 부평 문화의거리 주변'],
+    ['seomyeon', '부산 서면', '부산', ['서면'], ['부전동', '서면로'], '서면역과 전포카페거리 주변'],
+    ['dongseongro', '대구 동성로', '대구', ['동성로', '대구중앙'], ['동성로', '삼덕동', '동인동'], '동성로와 반월당 주변'],
+    ['dunsan', '대전 둔산·은행동', '대전', ['둔산', '은행동'], ['둔산동', '은행동', '대흥동'], '둔산동 시청 주변과 은행동 으능정이거리'],
+    ['chungjangro', '광주 충장로·상무지구', '광주', ['충장', '상무'], ['충장로', '상무', '치평동', '동명동'], '충장로, 동명동, 상무지구'],
+  ];
+  const areaLinks = [];
+  for (const [slug, name, r, nk, ak, where] of AREAS) {
+    const items = PL.filter((x) => x.r === r && (nk.some((k) => x.n.includes(k)) || ak.some((k) => x.a.includes(k))));
+    if (items.length < 3) continue;
+    const p = `/places/area/${slug}/`;
+    areaLinks.push([p, name, items.length]);
+    const trail = [['홈', '/'], ['보드게임 공간 찾기', '/places/'], [name, p]];
+    const body = `<section class="page-head"><div class="wrap">${crumbs(trail)}
+<h1 class="page-title">${esc(name)} 보드게임카페 ${items.length}곳</h1>
+<p class="page-lead">${esc(where)}에서 보드게임을 할 수 있는 곳을 모았어요. 모임 전에 위치와 영업시간을 확인해 보세요.</p>
+</div></section>
+<section class="wrap pl-page" data-plpage>
+${notice}
+<ul class="pl-list">${items.map(placeLi).join('')}</ul>
+<div class="tip-box"><h2 class="h2">${esc(name)}에서 보드게임 모임을 연다면</h2><p>인원과 시간을 넣으면 <a href="/plan/">모임 게임 순서</a>를 짜 줘요. 처음 보는 사람들과는 <a href="/collections/first-meeting/">처음 만난 사이 추천 게임</a>부터, 같이 할 사람이 필요하면 <a href="/community/write/?t=event&quick=1">번개를 열어</a> 보세요.</p></div>
+<h2 class="h2">다른 동네</h2>
+<div class="trad-links">${AREAS.filter((a) => a[0] !== slug).map((a) => `<a class="pill" href="/places/area/${a[0]}/">${esc(a[1])}</a>`).join('')}</div>
+</section>`;
+    pages.push([`places/area/${slug}/index.html`, layout({
+      title: `${name} 보드게임카페 ${items.length}곳 | 위치·전화·지도 - ${cfg.siteName}`,
+      description: `${where}의 보드게임카페 ${items.length}곳을 모았어요. ${items.slice(0, 3).map((x) => x.n).join(', ')} 등 주소와 전화, 네이버지도·카카오맵 링크를 함께 볼 수 있어요.`,
+      keywords: [`${name.split('·')[0]} 보드게임카페`, ...name.split(/[·\s]/).filter((x) => x.length > 1).map((x) => `${x} 보드게임카페`)],
+      path: p, body, scripts: ['wp.js'],
+      jsonld: [crumbLD(trail), { '@context': 'https://schema.org', '@type': 'ItemList', name: `${name} 보드게임카페`, numberOfItems: items.length, itemListElement: items.map((x, i) => ({ '@type': 'ListItem', position: i + 1, item: { '@type': 'EntertainmentBusiness', name: x.n, address: { '@type': 'PostalAddress', streetAddress: x.a, addressRegion: r, addressCountry: 'KR' }, ...(x.t ? { telephone: x.t } : {}) } })) }],
+    })]);
+    urls.push([p, 'monthly', '0.7', P.checked]);
+  }
   {
     const p = '/places/';
     const trail = [['홈', '/'], ['보드게임 공간 찾기', p]];
@@ -251,6 +331,8 @@ ${notice}
 <div class="chips" role="radiogroup" aria-label="종류">${[['', '전체'], ...Object.entries(GROUPN)].map(([v, t]) => `<button type="button" class="chip" role="radio" aria-checked="${v === ''}" data-plg="${v}">${t}</button>`).join('')}</div></div>
 <div data-plres hidden><p class="muted small" data-plcount></p><ul class="pl-list" data-pllist></ul></div>
 <div data-plregions>
+<h2 class="h2">많이 찾는 동네</h2>
+<div class="trad-links pl-areas">${areaLinks.map(([u, n, c]) => `<a class="pill" href="${u}">${esc(n)} ${c}</a>`).join('')}</div>
 <h2 class="h2">지역별로 보기</h2>
 <div class="pl-regions">${REG_ORDER.filter((r) => counts[r]).map((r) => `<a href="/places/${REG[r]}/"><b>${esc(r)}</b><span>${counts[r]}곳</span></a>`).join('')}</div>
 <h2 class="h2">공공 공간과 판매점</h2>
@@ -271,7 +353,8 @@ ${notice}
     urls.push([p, 'weekly', '0.8', P.checked]);
   }
   // 검색용 데이터 (지도 링크는 화면에서 만들어요)
-  const data = JSON.stringify({ checked: P.checked, regions: REG, places: PL.map((x) => ({ r: x.r, c: x.c, k: x.k, g: x.g, n: x.n, a: x.a, b: x.b, t: x.t, nv: x.nv, kk: x.kk, gg: x.gg, src: x.src, basis: x.basis, m: x.m })) });
+  void cityUrl;
+  const data = JSON.stringify({ checked: P.checked, regions: REG, places: PL.map((x) => ({ id: x.id, r: x.r, c: x.c, k: x.k, g: x.g, n: x.n, a: x.a, b: x.b, t: x.t, nv: x.nv, kk: x.kk, gg: x.gg, src: x.src, basis: x.basis, m: x.m })) });
 
   // 게임 페이지에 붙이는 백서 상자
   const gameBox = (g) => {

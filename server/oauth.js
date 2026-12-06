@@ -118,6 +118,8 @@ export async function oauth(request, env, parts, me, ctx) {
     await logAction(db, ipk, 'signup');
     const sc = await ctx.startSession(env, id);
     const gain = await ctx.grow(env, request, id, 'welcome', 'welcome', ['welcome']);
+    const inv = ctx.applyInvite ? await ctx.applyInvite(env, request, id, b.ref) : null;
+    if (inv && gain) gain.pts += inv.pts;
     const h = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     h.append('set-cookie', sc);
     h.append('set-cookie', cookie(secure, 'rr_op', '', 0));

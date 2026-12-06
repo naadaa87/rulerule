@@ -47,6 +47,8 @@ export const RULES = {
   bingo_line: [10, 0, '이달의 빙고 한 줄 완성'],
   bingo_full: [30, 0, '이달의 빙고 아홉 칸 모두 완성'],
   store_ok: [20, 0, '등록한 매장이 승인됨'],
+  invite: [20, 5, '초대한 친구가 가입함'],
+  invited: [10, 1, '친구 초대로 가입'],
   admin: [0, 0, '운영팀이 준 점수'],
 };
 
@@ -125,6 +127,9 @@ export const BADGES = [
   { key: 'bingoall', tier: 4, name: '빙고 마스터', desc: '이달의 빙고 아홉 칸을 모두 채웠어요', icon: 'crown', color: '#C99A1E' },
   { key: 'quiz7', tier: 3, name: '룰 퀴즈왕', desc: '오늘의 룰 퀴즈를 일곱 번 다 맞혔어요', icon: 'compass', color: '#7A5AC8' },
   { key: 'comment50', tier: 3, name: '수다쟁이', desc: '댓글을 50개 남겼어요', icon: 'chat', color: '#3E9C8B' },
+  { key: 'invite1', tier: 2, name: '첫 초대', desc: '초대한 친구가 처음으로 룰룰에 가입했어요', icon: 'heart', color: '#F05B48' },
+  { key: 'invite5', tier: 4, name: '룰룰 홍보대사', desc: '초대한 친구 다섯 명이 룰룰에 가입했어요', icon: 'crown', color: '#F05B48' },
+  { key: 'daily7', tier: 3, name: '7일 연속 퀴즈', desc: '오늘의 룰 퀴즈를 7일 연속으로 풀었어요', icon: 'fire', color: '#E8A93A' },
   { key: 'store1', tier: 3, name: '매장 파트너', desc: '룰룰에 매장을 등록하고 승인받았어요', icon: 'table', color: '#D9435F' },
 ];
 export const TIERS = { 1: '브론즈', 2: '실버', 3: '골드', 4: '레전드' };

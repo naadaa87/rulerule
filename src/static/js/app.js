@@ -51,6 +51,9 @@
   // ---------- 이용 기록 (개인 정보 없이 숫자만) ----------
   var params = new URLSearchParams(location.search);
   if (params.get('v')) { try { sessionStorage.setItem('rs-venue', params.get('v').slice(0, 40)); } catch (e) { /* 무시 */ } }
+  // 친구 초대 코드: 30일 동안 기억했다가 가입할 때 함께 보내요
+  if (/^[a-z0-9]{6,10}$/i.test(params.get('ref') || '')) store.set('rr-ref', { c: params.get('ref').toLowerCase(), t: Date.now() });
+  var refCode = function () { var r = store.get('rr-ref', null); return r && Date.now() - r.t < 30 * 86400e3 ? r.c : ''; };
   function venue() { try { return sessionStorage.getItem('rs-venue') || ''; } catch (e) { return ''; } }
   // ---------- 방문 통계 ----------
   // 이름·IP 없이 이 브라우저에만 저장하는 무작위 번호로 셉니다. 개인정보처리방침 1번 참고.
@@ -141,7 +144,7 @@
     })();
   }
 
-  window.RS = { $: $, $$: $$, toast: toast, copyText: copyText, shareOrCopy: shareOrCopy, track: track, store: store, esc: escHTML, plain: plain };
+  window.RS = { $: $, $$: $$, toast: toast, copyText: copyText, shareOrCopy: shareOrCopy, track: track, store: store, esc: escHTML, plain: plain, refCode: refCode };
 
   // 개인정보처리방침의 '방문 통계 끄기' 버튼
   $$('[data-notrack]').forEach(function (b) {

@@ -18,7 +18,7 @@
 // 표는 처음 쓸 때 자동으로 만들어져요.
 
 import { json, fail, readBody, clip, kstDay, sha256Hex, sameSecret, sameOrigin, ensureSchema, assetJSON, ipHashOf } from '../../server/util.js';
-import { auth, currentUser, publicUser, loginMethods } from '../../server/auth.js';
+import { auth, currentUser, publicUser, loginMethods, inviteInfo } from '../../server/auth.js';
 import { missionsState, quiz } from '../../server/missions.js';
 import { stores } from '../../server/stores.js';
 import { plays } from '../../server/plays.js';
@@ -33,7 +33,7 @@ import { collect, isBot } from '../../server/kpi.js';
 import { adminLogin, adminAuthed } from '../../server/adminauth.js';
 import { fun } from '../../server/fun.js';
 
-const KINDS = ['wrong', 'unclear', 'typo', 'request', 'link', 'other'];
+const KINDS = ['wrong', 'unclear', 'typo', 'request', 'link', 'place', 'other'];
 const EVENTS = ['view', 'table', 'qr', 'venue', 'speak', 'share'];
 
 async function postReport(request, env) {
@@ -45,7 +45,8 @@ async function postReport(request, env) {
   if (message.length < 5) return fail('조금만 더 자세히 적어 주세요. (5자 이상)');
   // 구매 링크 신고는 게임 대신 상품 id(item)를 남겨요
   let slug = clip(kind === 'link' && body.item ? body.item : body.slug, 60);
-  if (slug && !/^[a-z0-9-]+$/.test(slug)) slug = '';
+  if (kind === 'place') slug = /^KR-[a-f0-9]{6,16}$/.test(String(body.item || '')) ? body.item : '';
+  else if (slug && !/^[a-z0-9-]+$/.test(slug)) slug = '';
   if (kind === 'link') {
     if (!slug) return fail('어떤 상품인지 알 수 없어요.');
     const shop = await assetJSON(env, request, '/data/shop.json');
@@ -124,6 +125,7 @@ export async function onRequest(context) {
     }
     if (route === 'missions' && request.method === 'GET') return await missionsState(env, request, me);
     if (route === 'quiz') return await quiz(request, env, me);
+    if (route === 'invite' && request.method === 'GET') return me ? await inviteInfo(env, me) : fail('로그인이 필요해요.', 401);
     if (route === 'stores') return await stores(request, env, parts.slice(1), me);
     if (route === 'plays') return await plays(request, env, parts.slice(1), me);
     if (route === 'auth') return await auth(request, env, parts.slice(1), me);

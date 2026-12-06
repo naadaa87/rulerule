@@ -159,7 +159,7 @@ export async function ensureSchema(db) {
   ]);
   // 이미 있는 표에 새 칸 더하기
   const ADD = {
-    users: [['role', "TEXT NOT NULL DEFAULT ''"], ['attended', 'INTEGER NOT NULL DEFAULT 0'], ['noshow', 'INTEGER NOT NULL DEFAULT 0'], ['xp', 'INTEGER NOT NULL DEFAULT 0'], ['stars', 'INTEGER NOT NULL DEFAULT 0'], ['badge', "TEXT NOT NULL DEFAULT ''"], ['streak', 'INTEGER NOT NULL DEFAULT 0'], ['last_checkin', "TEXT NOT NULL DEFAULT ''"], ['checkins', 'INTEGER NOT NULL DEFAULT 0'], ['manner_sum', 'INTEGER NOT NULL DEFAULT 0'], ['manner_n', 'INTEGER NOT NULL DEFAULT 0']],
+    users: [['invite_code', "TEXT NOT NULL DEFAULT ''"], ['invited_by', 'INTEGER NOT NULL DEFAULT 0'], ['role', "TEXT NOT NULL DEFAULT ''"], ['attended', 'INTEGER NOT NULL DEFAULT 0'], ['noshow', 'INTEGER NOT NULL DEFAULT 0'], ['xp', 'INTEGER NOT NULL DEFAULT 0'], ['stars', 'INTEGER NOT NULL DEFAULT 0'], ['badge', "TEXT NOT NULL DEFAULT ''"], ['streak', 'INTEGER NOT NULL DEFAULT 0'], ['last_checkin', "TEXT NOT NULL DEFAULT ''"], ['checkins', 'INTEGER NOT NULL DEFAULT 0'], ['manner_sum', 'INTEGER NOT NULL DEFAULT 0'], ['manner_n', 'INTEGER NOT NULL DEFAULT 0']],
     posts: [['pinned', 'INTEGER NOT NULL DEFAULT 0'], ['adopted', 'INTEGER NOT NULL DEFAULT 0'], ['poll_ends', "TEXT NOT NULL DEFAULT ''"], ['saves', 'INTEGER NOT NULL DEFAULT 0']],
     // 고도화 (2026-12): 운영진 표시, 출석·불참 횟수 / 답글 / 일정 태그·대기·출석 코드·매장
     comments: [['parent_id', 'INTEGER NOT NULL DEFAULT 0']],

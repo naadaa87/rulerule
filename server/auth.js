@@ -1,6 +1,6 @@
 // 회원: 가입, 로그인, 로그아웃, 내 정보
 import { json, fail, readBody, clip, oneLine, nowIso, randomToken, sha256Hex, b64u, unb64u, ipHashOf, tooMany, logAction, REGIONS } from './util.js';
-import { grow } from './growth.js';
+import { grow, award, note } from './growth.js';
 import { oauth, PROVIDERS, socialConfig } from './oauth.js';
 
 const COOKIE = 'rr_sid';
@@ -52,6 +52,36 @@ export async function currentUser(request, env) {
   return { id: row.id, login: row.login, nick: row.nick, region: row.region, bio: row.bio, role: row.role || '', xp: row.xp || 0, stars: row.stars || 0, badge: row.badge || '', last_checkin: row.last_checkin || '', streak: row.streak || 0 };
 }
 
+// 친구 초대: 가입할 때 초대 코드가 있으면 두 사람 모두 점수
+export async function applyInvite(env, request, newId, ref) {
+  const code = String(ref || '').trim().toLowerCase();
+  if (!/^[a-z0-9]{6,10}$/.test(code)) return null;
+  const db = env.DB;
+  const host = await db.prepare("SELECT id, nick FROM users WHERE invite_code = ? AND status = 'ok'").bind(code).first();
+  if (!host || host.id === newId) return null;
+  await db.prepare('UPDATE users SET invited_by = ? WHERE id = ? AND invited_by = 0').bind(host.id, newId).run();
+  const me = await award(env, newId, 'invited', 'invite');
+  await grow(env, request, host.id, 'invite', newId, ['invite1', 'invite5']);
+  await note(env, host.id, 'invite', '초대한 친구가 룰룰에 가입했어요. 초대 점수를 받았어요.', '/invite/');
+  return me ? { pts: me.pts } : { pts: 0 };
+}
+export async function inviteInfo(env, me) {
+  const db = env.DB;
+  let u = await db.prepare('SELECT invite_code FROM users WHERE id = ?').bind(me.id).first();
+  let code = u && u.invite_code;
+  if (!code) {
+    for (let i = 0; i < 5 && !code; i++) {
+      const c = randomToken(8).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 7);
+      if (c.length >= 6 && !(await db.prepare('SELECT 1 FROM users WHERE invite_code = ?').bind(c).first())) code = c;
+    }
+    if (code) await db.prepare("UPDATE users SET invite_code = ? WHERE id = ? AND invite_code = ''").bind(code, me.id).run();
+    u = await db.prepare('SELECT invite_code FROM users WHERE id = ?').bind(me.id).first();
+    code = u.invite_code;
+  }
+  const { results } = await db.prepare("SELECT nick, created_at FROM users WHERE invited_by = ? AND status = 'ok' ORDER BY id DESC LIMIT 50").bind(me.id).all();
+  return json({ ok: true, code, friends: results, count: results.length });
+}
+
 export async function startSession(env, userId) {
   const token = randomToken(32);
   const th = await sha256Hex(token);
@@ -79,7 +109,7 @@ export async function auth(request, env, parts, me) {
   const action = parts[0];
   secureFlag = new URL(request.url).protocol === 'https:';
   const ipk = await ipHashOf(request);
-  if (action === 'oauth') return await oauth(request, env, parts.slice(1), me, { startSession, checkNick, grow, publicUser });
+  if (action === 'oauth') return await oauth(request, env, parts.slice(1), me, { startSession, checkNick, grow, publicUser, applyInvite });
   if (action === 'config' && request.method === 'GET') return json({ ok: true, social: socialConfig(env, request) });
 
   if (action === 'signup' && request.method === 'POST') {
@@ -104,7 +134,9 @@ export async function auth(request, env, parts, me) {
     const id = r.meta.last_row_id;
     const cookie = await startSession(env, id);
     const gain = await grow(env, request, id, 'welcome', 'welcome', ['welcome']);
-    return json({ ok: true, user: { id, login, nick, region, bio: '', xp: gain ? gain.pts : 0, stars: 0, badge: '' }, gain }, 200, { 'set-cookie': cookie });
+    const inv = await applyInvite(env, request, id, b.ref);
+    if (inv && gain) gain.pts += inv.pts;
+    return json({ ok: true, user: { id, login, nick, region, bio: '', xp: gain ? gain.pts : 0, stars: 0, badge: '' }, gain, invited: !!inv }, 200, { 'set-cookie': cookie });
   }
 
   if (action === 'login' && request.method === 'POST') {

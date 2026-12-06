@@ -794,7 +794,7 @@
         e.preventDefault();
         var m = $('.form-msg', f);
         msg(m, '가입하는 중이에요');
-        api('auth/oauth/complete', { method: 'POST', body: { nick: f.nick.value.trim(), region: f.region.value, age14: f.age14.checked, terms: f.terms.checked, privacy: f.privacy.checked } }).then(function (x) {
+        api('auth/oauth/complete', { method: 'POST', body: { nick: f.nick.value.trim(), region: f.region.value, age14: f.age14.checked, terms: f.terms.checked, privacy: f.privacy.checked, ref: RS.refCode ? RS.refCode() : '' } }).then(function (x) {
           if (!x.ok) { msg(m, x.message, true); return; }
           setMe(x.user); gainLater(x.gain || { pts: 0, badges: [] }); RS.toast('가입을 환영해요!');
           location.href = x.next && x.next.charAt(0) === '/' && x.next !== '/account/' ? x.next : next;
@@ -854,7 +854,7 @@
         var m = $('.form-msg', sf);
         if (sf.password.value !== sf.password2.value) { msg(m, '비밀번호 확인이 달라요.', true); return; }
         msg(m, '가입하는 중이에요');
-        api('auth/signup', { method: 'POST', body: { login: sf.login.value.trim().toLowerCase(), nick: sf.nick.value.trim(), password: sf.password.value, region: sf.region.value, age14: sf.age14.checked, terms: sf.terms.checked, privacy: sf.privacy.checked, website: sf.website.value } }).then(function (j) {
+        api('auth/signup', { method: 'POST', body: { login: sf.login.value.trim().toLowerCase(), nick: sf.nick.value.trim(), password: sf.password.value, region: sf.region.value, age14: sf.age14.checked, terms: sf.terms.checked, privacy: sf.privacy.checked, website: sf.website.value, ref: RS.refCode ? RS.refCode() : '' } }).then(function (j) {
           if (!j.ok) { msg(m, j.message, true); return; }
           setMe(j.user); gainLater(j.gain || { pts: 0, badges: [] }); RS.toast('가입을 환영해요!'); location.href = next;
         });
@@ -880,7 +880,7 @@
       var list = function (arr, fn, empty) { return (arr || []).length ? '<ul class="list">' + arr.map(fn).join('') + '</ul>' : '<p class="muted">' + empty + '</p>'; };
       render('<h1 class="cm-title">' + esc(me.nick) + '님의 정보</h1>' +
         '<div class="my-growth" data-growth></div>' +
-        '<p class="row-btns" style="margin:14px 0 24px"><a class="btn btn-main btn-sm" href="/community/missions/">' + ico('i-target') + '오늘의 미션</a><a class="btn btn-sub btn-sm" href="/community/badges/">배지 도감</a><a class="btn btn-sub btn-sm" href="/community/plays/?mine=1">내 플레이 기록 ' + (j.plays || 0) + '</a><a class="btn btn-ghost btn-sm" href="/community/user/?n=' + encodeURIComponent(me.nick) + '">다른 사람에게 보이는 내 프로필</a><a class="btn btn-ghost btn-sm" href="/saved/">저장한 게임</a></p>' +
+        '<p class="row-btns" style="margin:14px 0 24px"><a class="btn btn-main btn-sm" href="/community/missions/">' + ico('i-target') + '오늘의 미션</a><a class="btn btn-sub btn-sm" href="/community/badges/">배지 도감</a><a class="btn btn-sub btn-sm" href="/invite/">친구 초대</a><a class="btn btn-sub btn-sm" href="/daily/">오늘의 룰 퀴즈</a><a class="btn btn-sub btn-sm" href="/community/plays/?mine=1">내 플레이 기록 ' + (j.plays || 0) + '</a><a class="btn btn-ghost btn-sm" href="/community/user/?n=' + encodeURIComponent(me.nick) + '">다른 사람에게 보이는 내 프로필</a><a class="btn btn-ghost btn-sm" href="/saved/">저장한 게임</a></p>' +
         '<div class="my-grid"><section class="my-box"><h2 class="h3">참여할 일정</h2>' + list(j.events, function (e) { return '<li><a href="/community/event/?id=' + e.id + '">' + esc(e.title) + '</a> <span class="muted small">' + whenText(e.starts_at) + ' · ' + KIND[e.kind] + (e.status === 'wait' ? ' · 대기 중' : '') + '</span></li>'; }, '참여 신청한 일정이 없어요. <a href="/community/events/">일정 보기</a>') + '</section>' +
         '<section class="my-box"><h2 class="h3">내 모임</h2>' + list(j.clubs, function (c) { return '<li><a href="/community/club/?id=' + c.id + '">' + esc(c.name) + '</a> <span class="muted small">' + esc(c.region) + ' · ' + c.member_count + '명' + (c.role === 'owner' ? ' · 모임장' : '') + '</span></li>'; }, '가입한 모임이 없어요. <a href="/community/clubs/">모임 찾기</a>') + '</section>' +
         '<section class="my-box"><h2 class="h3">지난 일정</h2>' + list(j.past, function (e) { return '<li><a href="/community/event/?id=' + e.id + '">' + esc(e.title) + '</a> <span class="muted small">' + whenText(e.starts_at) + (e.status === 'attended' ? ' · 출석' : e.status === 'noshow' ? ' · 불참' : '') + '</span></li>'; }, '아직 다녀온 일정이 없어요.') + '</section>' +

@@ -46,6 +46,18 @@ export async function revoke(env, uid, act, ref) {
   ]);
 }
 
+// 오늘의 룰 퀴즈 연속 기록 (오늘이나 어제까지 이어진 날 수)
+export async function quizStreak(db, uid) {
+  const { results } = await db.prepare("SELECT day FROM points WHERE user_id = ? AND act = 'quiz_day' ORDER BY day DESC LIMIT 400").bind(uid).all();
+  if (!results.length) return 0;
+  const days = new Set(results.map((r) => r.day));
+  let d = kstDay();
+  if (!days.has(d)) d = kstDay(1);
+  let n = 0;
+  while (days.has(d)) { n++; d = new Date(new Date(d + 'T00:00:00Z').getTime() - 86400e3).toISOString().slice(0, 10); }
+  return n;
+}
+
 export async function tradSlugs(env, request) {
   const d = request ? await assetJSON(env, request, '/data/games.json') : null;
   if (!d) return { all: 100, trad: [], party: [], strategy: [], family: [] };
@@ -85,6 +97,8 @@ export async function checkBadges(env, request, uid, keys) {
     else if (k === 'bingoall') ok = (await count("SELECT COUNT(*) AS n FROM points WHERE user_id = ? AND act = 'bingo_full'", uid)) >= 1;
     else if (k === 'quiz7') ok = (await count("SELECT COUNT(*) AS n FROM points WHERE user_id = ? AND act = 'quiz_perfect'", uid)) >= 7;
     else if (k === 'comment50') ok = (await count('SELECT COUNT(*) AS n FROM comments WHERE user_id = ?', uid)) >= 50;
+    else if (k === 'invite1' || k === 'invite5') ok = (await count('SELECT COUNT(*) AS n FROM users WHERE invited_by = ? AND status = \'ok\'', uid)) >= (k === 'invite1' ? 1 : 5);
+    else if (k === 'daily7') ok = (await quizStreak(env.DB, uid)) >= 7;
     else if (k === 'store1') ok = (await count("SELECT COUNT(*) AS n FROM stores WHERE owner_id = ? AND status = 'ok'", uid)) >= 1;
     else if (k === 'review1' || k === 'review10') ok = (await count('SELECT COUNT(*) AS n FROM reviews WHERE user_id = ?', uid)) >= (k === 'review1' ? 1 : 10);
     else if (k === 'played10' || k === 'played30' || k === 'playedall' || k === 'trad5') {

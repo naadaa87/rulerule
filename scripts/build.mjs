@@ -181,6 +181,7 @@ const SPRITE = `<svg width="0" height="0" style="position:absolute" aria-hidden=
 <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></symbol>
 <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16" fill="none" stroke="currentColor" stroke-width="1.9"/></symbol>
 <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-fire" viewBox="0 0 24 24"><path d="M12 21c-4 0-7-2.8-7-6.6 0-3.2 2.2-5.3 3.6-7.2.3 1.7 1.2 2.9 2.4 3.4C11 7 12.6 4.6 15 3c-.3 2.6.6 4.4 2 6.2 1.2 1.5 2 3.1 2 5.2C19 18.2 16 21 12 21Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </defs></svg>`;
 
@@ -344,7 +345,10 @@ function footer() {
 <a href="/quiz/">상식 퀴즈</a>
 <a href="/plan/">모임 게임 짜기</a>
 <a href="/chart/">룰룰 차트</a>
-<a href="/community/missions/">오늘의 미션·퀴즈</a>
+<a href="/daily/">오늘의 룰 퀴즈</a>
+<a href="/community/missions/">오늘의 미션·빙고</a>
+<a href="/invite/">친구 초대</a>
+<a href="/brand/">브랜드 자료</a>
 <a href="/whitepaper/">보드게임 백서</a>
 <a href="/places/">전국 보드게임카페 찾기</a>
 <a href="/stores/">룰룰 매장</a>
@@ -731,6 +735,23 @@ ${house}
 
 ${FUN.gameStoryBox(g)}
 ${WP.gameBox(g)}
+<section class="share-card" aria-labelledby="sc-${g.slug}">
+<img src="/assets/img/cards/${g.slug}.jpg" width="1080" height="1350" alt="${esc(seo.n)} 1분 룰 카드: 이기는 법, 내 차례, 끝나는 때와 QR 코드" loading="lazy">
+<div>
+<p class="wp-kicker">1분 룰 카드</p>
+<h2 class="h3" id="sc-${g.slug}">${esc(seo.n)} 룰, 한 장으로 보내기</h2>
+<p>이기는 법, 내 차례, 끝나는 때를 한 장에 담았어요. 단톡방에 미리 보내 두거나 인스타그램·블로그에 올려도 돼요. 카드의 QR을 찍으면 이 페이지로 와요.</p>
+<div class="row-btns"><a class="btn btn-main btn-sm" href="/assets/img/cards/${g.slug}.jpg" download="rulerule-${g.slug}-card.jpg" data-card-save="${g.slug}">${icon('i-down')}카드 저장</a><button type="button" class="btn btn-sub btn-sm" data-card-share="${g.slug}" data-card-name="${esc(seo.n)}">${icon('i-share')}카드 보내기</button><button type="button" class="btn btn-ghost btn-sm" data-blog-copy="${g.slug}">블로그·카페에 소개하기</button></div>
+<textarea class="sr" data-blog-text="${g.slug}" aria-hidden="true" tabindex="-1">${esc(`[${seo.n} 하는법 1분 요약]
+· 이기는 법: ${plain(g.summary.goal)}
+· 내 차례: ${g.summary.turn.map((t) => plain(t)).join(' / ')}
+· 끝나는 때: ${plain(g.summary.end)}
+
+그림으로 보는 단계별 설명과 자세한 규칙은 룰룰에 정리돼 있어요.
+${abs(`/games/${g.slug}/`)}?utm_source=blog`)}</textarea>
+<p class="small muted">카드와 소개 글은 출처(룰룰, rulerule.kr)를 밝히면 자유롭게 써도 돼요. <a href="/brand/">브랜드 자료</a></p>
+</div>
+</section>
 <section class="faq-sec" id="faq" aria-labelledby="faq-title">
 <h2 class="h2" id="faq-title">${esc(seo.n)} 자주 묻는 질문</h2>
 <div class="faq-list">${faqItems.map((x, i) => `<details class="faq"${i < 2 ? ' open' : ''}><summary>${esc(x.q)}</summary><p>${esc(x.a)}</p></details>`).join('')}</div>
@@ -864,6 +885,13 @@ ${sel('l', '난이도', [['', '난이도'], ['1', '쉬움'], ['2', '보통'], ['
 <p class="hero-hot"><b>많이 찾는 룰</b>${HOT.filter((s) => bySlug[s]).map((s) => `<a href="/games/${s}/">${esc(bySlug[s].name)}</a>`).join('')}</p>
 </div>
 <div class="hero-art">${pic('hero-pop', '주사위, 카드, 말과 보드게임 상자가 놓인 테이블', '', true)}</div>
+</div>
+</section>
+
+<section class="daily-strip">
+<div class="wrap daily-strip-in">
+<a class="daily-cta" href="/daily/"><span class="daily-cta-ico">${icon('i-fire')}</span><span><b>오늘의 룰 퀴즈</b><small>매일 바뀌는 세 문제 · 1분이면 끝나요</small></span><span class="daily-cta-go">풀어 보기</span></a>
+<a class="daily-cta daily-cta-sub" href="/places/"><span class="daily-cta-ico">${icon('i-pin')}</span><span><b>가까운 보드게임카페</b><small>전국 ${WP.count.places}곳, 동네 이름으로 찾기</small></span><span class="daily-cta-go">찾기</span></a>
 </div>
 </section>
 
@@ -1864,6 +1892,81 @@ function communityRulesPage() {
 }
 
 // ---------- 페이지: 소개, 관리자, 404, 오프라인 ----------
+// ---------- 오늘의 룰 퀴즈, 친구 초대, 브랜드 자료 ----------
+const trailHTML = (list) => `<nav class="crumbs" aria-label="현재 위치">${list.map(([t, u], i) => (i < list.length - 1 ? `<a href="${u}">${esc(t)}</a>` : `<span>${esc(t)}</span>`)).join('<span aria-hidden="true">/</span>')}</nav>`;
+const crumbsLD = (list) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: list.map(([t, u], i) => ({ '@type': 'ListItem', position: i + 1, name: t, item: abs(u) })) });
+function dailyPage() {
+  const p = '/daily/';
+  const trail = [['홈', '/'], ['오늘의 룰 퀴즈', p]];
+  const body = `<section class="page-head daily-head"><div class="wrap">
+${trailHTML(trail)}
+<p class="wp-kicker" data-dday>매일 자정에 바뀌어요</p>
+<h1 class="page-title">오늘의 룰 퀴즈</h1>
+<p class="page-lead">보드게임 규칙과 이야기에서 나오는 세 문제예요. 하루에 한 번, 모두에게 같은 문제가 나와요. 1분이면 끝나요.</p>
+</div></section>
+<section class="wrap daily-wrap">
+<div class="daily-box" data-daily><p class="muted">문제를 불러오는 중이에요</p></div>
+<aside class="daily-side">
+<div class="wp-side-box"><p class="wp-side-t">${icon('i-fire')}이렇게 즐겨요</p><ul class="list small"><li>매일 풀면 연속 기록이 쌓여요. 결과는 🟩🟥 모양으로 친구에게 보낼 수 있어요.</li><li>회원이면 풀 때 +${GROW_RULES.quiz_day[0]}점, 만점이면 +${GROW_RULES.quiz_perfect[0]}점을 더 받아요.</li><li>7일 연속으로 풀면 ‘7일 연속 퀴즈’ 배지, 만점 일곱 번이면 ‘룰 퀴즈왕’ 배지예요.</li></ul></div>
+<div class="wp-side-box"><p class="wp-side-t">더 풀고 싶다면</p><p class="small"><a href="/quiz/">보드게임 상식 퀴즈 10문제</a>, <a href="/test/">나에게 맞는 보드게임 테스트</a>, <a href="/worldcup/">보드게임 월드컵</a>도 있어요.</p></div>
+<div class="wp-side-box"><p class="wp-side-t">친구와 같이</p><p class="small">내 초대 링크로 친구가 가입하면 둘 다 점수를 받아요.</p><a class="more-link" href="/invite/">친구 초대하기</a></div>
+</aside>
+<section class="daily-yest" data-yesterday hidden></section>
+</section>`;
+  return layout({ title: `오늘의 룰 퀴즈 - 매일 세 문제 보드게임 퀴즈 | ${cfg.siteName}`, description: '보드게임 규칙과 이야기에서 나오는 하루 세 문제 퀴즈예요. 매일 자정에 바뀌고, 연속 기록과 결과를 친구에게 보낼 수 있어요. 어제 문제의 정답과 풀이도 볼 수 있어요.', keywords: ['보드게임 퀴즈', '오늘의 퀴즈', '보드게임 상식', '데일리 퀴즈'], path: p, body, scripts: ['daily.js'], jsonld: [crumbsLD(trail)] });
+}
+function invitePage() {
+  const p = '/invite/';
+  const trail = [['홈', '/'], ['친구 초대', p]];
+  const body = `<section class="page-head"><div class="wrap">
+${trailHTML(trail)}
+<h1 class="page-title">친구 초대</h1>
+<p class="page-lead">보드게임 모임 단톡방에 룰룰을 알려 주세요. 내 링크로 친구가 가입하면 나는 +${GROW_RULES.invite[0]}점, 친구는 +${GROW_RULES.invited[0]}점을 더 받아요.</p>
+</div></section>
+<section class="wrap invite-wrap">
+<div data-invite><p class="muted">불러오는 중이에요</p></div>
+<div class="know">
+<div class="know-card"><p class="know-h"><i>${icon('i-share')}</i>링크 보내기</p><p>초대 링크는 룰룰 어느 페이지로 들어와도 30일 동안 기억돼요. 게임 페이지 주소 뒤에 붙여 보내도 돼요.</p></div>
+<div class="know-card"><p class="know-h"><i>${icon('i-people')}</i>친구가 가입</p><p>아이디로 가입하든 구글·카카오로 가입하든 초대가 함께 기록돼요.</p></div>
+<div class="know-card"><p class="know-h"><i>${icon('i-trophy')}</i>점수와 배지</p><p>첫 친구가 가입하면 ‘첫 초대’, 다섯 명이면 ‘룰룰 홍보대사’ 배지를 받아요. 점수는 하루 다섯 명까지 쌓여요.</p></div>
+</div>
+<p class="muted small">같은 사람이 여러 계정을 만들어 초대 점수를 모으면 점수를 거둘 수 있어요(<a href="/terms/">이용약관</a> 6조).</p>
+</section>`;
+  return layout({ title: `친구 초대 - ${cfg.siteName}`, description: `룰룰에 친구를 초대하면 둘 다 활동 점수를 받아요. 초대 링크를 카톡이나 문자로 보내 보세요.`, path: p, body, scripts: ['daily.js'], noindex: true });
+}
+function brandPage() {
+  const p = '/brand/';
+  const trail = [['홈', '/'], ['브랜드 자료', p]];
+  const files = [['rulerule-logo.png', '기본 로고 (흰 바탕)'], ['rulerule-logo-transparent.png', '투명 바탕 로고'], ['rulerule-logo-white.png', '어두운 바탕용 로고'], ['rulerule-symbol.png', '정사각 로고']];
+  const body = `<section class="page-head"><div class="wrap">
+${trailHTML(trail)}
+<h1 class="page-title">룰룰 브랜드 자료</h1>
+<p class="page-lead">블로그, 카페, 기사, 발표 자료에서 룰룰을 소개할 때 쓰는 이름, 소개 글, 로고예요.</p>
+</div></section>
+<section class="wrap brand-wrap">
+<h2 class="h2">이름과 소개 글</h2>
+<dl class="brand-dl">
+<div><dt>이름</dt><dd><b>룰룰</b> (영문 rulerule) · 설명 문구: 보드게임 룰 하는법 설명서</dd></div>
+<div><dt>주소</dt><dd>${esc(cfg.siteUrl.replace(/^https?:\/\//, ''))}</dd></div>
+<div><dt>한 줄 소개</dt><dd>처음 하는 사람도 3분 안에 첫 판을 시작하게 돕는 보드게임·전통놀이 하는법 설명서</dd></div>
+<div><dt>짧은 소개</dt><dd>룰룰은 보드게임과 전통놀이 100가지의 하는법을 그림 설명, 1분 요약, 따라하기 순서로 정리한 사이트예요. 게임하면서 켜 두는 테이블 모드, 상황별 추천, 전국 보드게임카페 찾기, 보드게임 백서, 모임 커뮤니티가 있어요.</dd></div>
+</dl>
+<p class="row-btns"><button type="button" class="btn btn-sub btn-sm" data-copy="룰룰은 보드게임과 전통놀이 100가지의 하는법을 그림 설명, 1분 요약, 따라하기 순서로 정리한 사이트예요. ${abs('/')}">짧은 소개 복사</button></p>
+<h2 class="h2">로고</h2>
+<div class="brand-logos">${files.map(([f, t]) => `<figure><img src="/assets/img/brand-kit/${f}" alt="${t}" width="600" height="${f.includes('symbol') ? 600 : 250}" loading="lazy"><figcaption>${t} <a href="/assets/img/brand-kit/${f}" download>${icon('i-down')}받기</a></figcaption></figure>`).join('')}</div>
+<h2 class="h2">색</h2>
+<ul class="brand-colors"><li style="--c:#233552"><b>네이비</b> #233552 · 글자와 버튼</li><li style="--c:#F05B48"><b>코랄</b> #F05B48 · 포인트</li><li style="--c:#55B9A7"><b>틸</b> #55B9A7 · 맞음·진행</li><li style="--c:#FFE6A7"><b>버터</b> #FFE6A7 · 고르기</li><li style="--c:#FDF6EB"><b>크림</b> #FDF6EB · 넓은 바탕</li></ul>
+<h2 class="h2">쓸 때 지켜 주세요</h2>
+<ul class="list">
+<li>게임 페이지의 1분 룰 카드와 블로그 소개 글은 출처(룰룰, ${esc(cfg.siteUrl.replace(/^https?:\/\//, ''))})를 밝히면 자유롭게 써도 돼요.</li>
+<li>그림 설명과 본문을 통째로 옮기기보다는 링크로 연결해 주세요. 규칙은 계속 고쳐지고 있어서, 링크로 보는 쪽이 늘 최신이에요.</li>
+<li>로고의 비율과 색을 바꾸거나 다른 글자와 붙여 새 로고처럼 쓰지는 말아 주세요.</li>
+<li>제휴, 취재, 매장 소개 문의는 <a href="/contact/">제휴·문의</a>로 보내 주세요.</li>
+</ul>
+</section>`;
+  return layout({ title: `룰룰 브랜드 자료 - 로고, 소개 글 | ${cfg.siteName}`, description: '룰룰(rulerule.kr)을 블로그, 카페, 기사에서 소개할 때 쓰는 이름, 소개 글, 로고 파일, 색과 사용 안내예요.', path: p, body });
+}
+
 function aboutPage() {
   const principles = [
     '설명은 ‘어떻게 이기나’와 ‘내 차례에 뭘 하나’부터 시작해요.',
@@ -2015,6 +2118,9 @@ write('space/index.html', spacePage());
 write('space/view/index.html', spaceViewPage());
 for (const v of venues) write(`space/${v.slug}/index.html`, venuePage(v));
 write('about/index.html', aboutPage());
+write('daily/index.html', dailyPage());
+write('invite/index.html', invitePage());
+write('brand/index.html', brandPage());
 write('rules/index.html', rulesPage());
 write('shop/index.html', shopPage());
 for (const [f, html] of communityPages()) write(f, html);
@@ -2078,7 +2184,7 @@ const ogOf = (g) => (fs.existsSync(path.join(STATIC, 'img', 'og', `${g.slug}.png
 const urls = [
   ['/', 'daily', '1.0', today], ['/games/', 'weekly', '0.9', allGameDay], ['/rules/', 'weekly', '0.9', allGameDay], ['/recommend/', 'weekly', '0.9', today], ['/types/', 'monthly', '0.8', today], ['/glossary/', 'monthly', '0.7', today], ['/traditional/', 'weekly', '0.8', allGameDay], ['/shop/', 'weekly', '0.7'],
   ['/community/', 'daily', '0.6'], ['/community/events/', 'daily', '0.5'], ['/community/clubs/', 'daily', '0.5'], ['/community/board/', 'daily', '0.5'], ['/community/rank/', 'daily', '0.4'], ['/community/levels/', 'monthly', '0.4'], ['/community/missions/', 'daily', '0.4'], ['/community/badges/', 'weekly', '0.4'], ['/community/plays/', 'daily', '0.4'], ['/stores/', 'weekly', '0.5'],
-  ['/learn/', 'monthly', '0.6'], ['/space/', 'monthly', '0.5'], ['/about/', 'monthly', '0.4'], ['/contact/', 'yearly', '0.4'],
+  ['/learn/', 'monthly', '0.6'], ['/space/', 'monthly', '0.5'], ['/about/', 'monthly', '0.4'], ['/daily/', 'daily', '0.7'], ['/brand/', 'monthly', '0.3'], ['/contact/', 'yearly', '0.4'],
   ['/terms/', 'yearly', '0.2'], ['/privacy/', 'yearly', '0.2'], ['/community/rules/', 'yearly', '0.2'],
   ...games.map((g) => [`/games/${g.slug}/`, 'weekly', '0.9', gameDay(g), ogOf(g)]),
   ...content.collections.map((c) => [`/collections/${c.slug}/`, 'weekly', '0.8', today]),

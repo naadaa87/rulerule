@@ -362,6 +362,31 @@
     });
   }
 
+  // ---------- 1분 룰 카드 저장·보내기, 블로그 소개 글 ----------
+  document.addEventListener('click', function (e) {
+    var sv = e.target.closest('[data-card-save]');
+    if (sv) { RS.track('card-save', sv.dataset.cardSave); return; }
+    var sh = e.target.closest('[data-card-share]');
+    if (sh) {
+      var slug = sh.dataset.cardShare, name = sh.dataset.cardName, url = 'https://rulerule.kr/games/' + slug + '/';
+      RS.track('card-share', slug);
+      var text = name + ' 룰 1분 요약 카드예요. 자세한 하는법은 룰룰에서!';
+      fetch('/assets/img/cards/' + slug + '.jpg').then(function (r) { return r.blob(); }).then(function (blob) {
+        var file = new File([blob], 'rulerule-' + slug + '-card.jpg', { type: 'image/jpeg' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: name + ' 1분 룰 카드', text: text + ' ' + url }).catch(function () { /* 닫음 */ });
+        RS.shareOrCopy({ title: name + ' 1분 룰 카드', text: text, url: url });
+      }).catch(function () { RS.shareOrCopy({ title: name, text: text, url: url }); });
+      return;
+    }
+    var cp = e.target.closest('[data-copy]');
+    if (cp) { RS.copyText(cp.dataset.copy, '복사했어요'); return; }
+    var bc = e.target.closest('[data-blog-copy]');
+    if (bc) {
+      var ta = $('[data-blog-text="' + bc.dataset.blogCopy + '"]');
+      if (ta) { RS.copyText(ta.value, '소개 글을 복사했어요. 블로그나 카페 글에 붙여 넣으세요.'); RS.track('blog-copy', bc.dataset.blogCopy); }
+    }
+  });
+
   var PAGES = { missions: pageMissions, badges: pageBadges, plays: pagePlays, stores: pageStores, store: pageStore, storeapply: pageStoreApply };
   if (PAGES[kind]) PAGES[kind]();
 })();

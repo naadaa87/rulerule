@@ -4,7 +4,7 @@
 // - POST /api/quiz {answers} 채점, 회원이면 점수
 import { json, fail, readBody, kstDay, nowIso, weekStartOf, addDays, seeded, assetJSON, ipHashOf, tooMany, logAction } from './util.js';
 import { DAY_FIXED, DAY_POOL, WEEK_POOL, BINGO } from './growth-data.js';
-import { award, checkBadges, tradSlugs } from './growth.js';
+import { award, checkBadges, tradSlugs, quizStreak } from './growth.js';
 
 function pick(list, n, rnd) {
   const a = list.slice();
@@ -118,18 +118,34 @@ async function quizOfDay(env, request, day) {
   return out;
 }
 
+async function dayStats(db, day) {
+  const { results } = await db.prepare("SELECT k, n FROM fun_stats WHERE kind = 'dquiz_day' AND k LIKE ?").bind(`${day}:%`).all();
+  const by = { 0: 0, 1: 0, 2: 0, 3: 0 };
+  results.forEach((r) => { by[r.k.split(':')[1]] = r.n; });
+  const total = by[0] + by[1] + by[2] + by[3];
+  return { total, by, perfect: total ? Math.round((by[3] / total) * 100) : 0 };
+}
+
 export async function quiz(request, env, me) {
   const day = kstDay();
   const qs = await quizOfDay(env, request, day);
   if (!qs) return fail('오늘의 퀴즈를 준비하지 못했어요.', 503);
   const db = env.DB;
   if (request.method === 'GET') {
-    let done = null;
+    const url = new URL(request.url);
+    if (url.searchParams.get('day') === 'yesterday') {
+      const y = addDays(day, -1);
+      const yq = await quizOfDay(env, request, y);
+      const st = await dayStats(db, y);
+      return json({ ok: true, day: y, questions: (yq || []).map((x) => ({ s: x.s, n: x.n, q: x.q, o: x.o, a: x.a, why: x.why || '' })), stats: st }, 200, { 'cache-control': 'public, max-age=600' });
+    }
+    let done = null, streak = 0;
     if (me) {
       const m = await actCounts(db, me.id, day, day);
       if (m.quiz_day) done = { perfect: !!m.quiz_perfect };
+      streak = await quizStreak(db, me.id);
     }
-    return json({ ok: true, day, questions: qs.map((x) => ({ s: x.s, n: x.n, q: x.q, o: x.o })), done });
+    return json({ ok: true, day, questions: qs.map((x) => ({ s: x.s, n: x.n, q: x.q, o: x.o })), done, streak, stats: await dayStats(db, day) });
   }
   const b = await readBody(request, 500);
   const ans = b && Array.isArray(b.answers) ? b.answers.slice(0, 3).map(Number) : [];
@@ -137,27 +153,29 @@ export async function quiz(request, env, me) {
   const results = qs.map((x, i) => ({ a: x.a, why: x.why || '', ok: ans[i] === x.a }));
   const score = results.filter((r) => r.ok).length;
   const ip = await ipHashOf(request);
-  if (!(await tooMany(db, ip, 'dquiz', 30, 60))) {
+  const before = me ? await actCounts(db, me.id, day, day) : {};
+  if (!before.quiz_day && !(await tooMany(db, ip, 'dquiz', 30, 60))) {
     await logAction(db, ip, 'dquiz');
     await db.batch([
       db.prepare("INSERT INTO fun_stats (kind, k, n) VALUES ('dquiz_play', ?, 1) ON CONFLICT (kind, k) DO UPDATE SET n = n + 1").bind(day),
       db.prepare("INSERT INTO fun_stats (kind, k, n) VALUES ('dquiz_score', ?, 1) ON CONFLICT (kind, k) DO UPDATE SET n = n + 1").bind(String(score)),
+      db.prepare("INSERT INTO fun_stats (kind, k, n) VALUES ('dquiz_day', ?, 1) ON CONFLICT (kind, k) DO UPDATE SET n = n + 1").bind(`${day}:${score}`),
     ]);
   }
   let gain = null;
   if (me) {
     const g1 = await award(env, me.id, 'quiz_day', day);
     const g2 = score === 3 && g1 ? await award(env, me.id, 'quiz_perfect', day) : null;
-    const badges = g2 ? await checkBadges(env, request, me.id, ['quiz7']) : [];
+    const badges = g1 ? await checkBadges(env, request, me.id, g2 ? ['quiz7', 'daily7'] : ['daily7']) : [];
     const md = g1 ? await checkDayMission(env, request, me.id) : null;
     if (md) badges.push(...md.badges);
     const pts = (g1 ? g1.pts : 0) + (g2 ? g2.pts : 0) + (md ? md.pts : 0);
     if (pts || badges.length) gain = { pts, label: (score === 3 ? '오늘의 룰 퀴즈 만점' : '오늘의 룰 퀴즈') + (md ? ' · 오늘의 미션 완료!' : ''), up: (md && md.up) || (g2 && g2.up) || (g1 && g1.up) || null, badges };
-    if (!g1) return json({ ok: true, score, results, already: true });
+    if (!g1) return json({ ok: true, score, results, already: true, streak: await quizStreak(db, me.id), stats: await dayStats(db, day) });
   }
   const r = await db.prepare("SELECT k, n FROM fun_stats WHERE kind = 'dquiz_score'").all();
   const dist = {};
   r.results.forEach((x) => { dist[x.k] = x.n; });
   void nowIso;
-  return json({ ok: true, score, results, gain, dist });
+  return json({ ok: true, score, results, gain, dist, streak: me ? await quizStreak(db, me.id) : 0, stats: await dayStats(db, day) });
 }
