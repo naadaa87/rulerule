@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VISUALS, frameSVG } from '../src/visual/index.mjs';
 import { makeWhitepaper } from './whitepaper.mjs';
+import { makeMagazine } from './magazine.mjs';
 import { LEVELS as GROW_LEVELS, RULES as GROW_RULES, BADGES as GROW_BADGES, TIERS as GROW_TIERS, DAY_FIXED, DAY_POOL, WEEK_POOL, BINGO as GROW_BINGO, levelOf, glyph, emblemSVG, badgeSVG } from '../server/growth-data.js';
 import { makeFun } from './fun.mjs';
 
@@ -296,6 +297,7 @@ const NAV = [
   ['/recommend/', '추천'],
   ['/test/', '취향 테스트'],
   ['/stories/', '보드게임 이야기'],
+  ['/magazine/', '매거진'],
   ['/whitepaper/', '백서'],
   ['/traditional/', '전통놀이'],
   ['/shop/', '보드게임몰'],
@@ -349,6 +351,7 @@ function footer() {
 <a href="/community/missions/">오늘의 미션·빙고</a>
 <a href="/invite/">친구 초대</a>
 <a href="/brand/">브랜드 자료</a>
+<a href="/magazine/">룰룰 매거진</a>
 <a href="/whitepaper/">보드게임 백서</a>
 <a href="/places/">전국 보드게임카페 찾기</a>
 <a href="/stores/">룰룰 매장</a>
@@ -434,6 +437,7 @@ ${cfg.bingSiteVerification ? `<meta name="msvalidate.01" content="${esc(cfg.bing
 <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="alternate" type="application/rss+xml" title="${esc(cfg.siteName)} 보드게임 하는법" href="/rss.xml">
+${(() => { const m = /^\/games\/([a-z0-9-]+)\/$/.exec(p); return m ? `<link rel="alternate" type="text/markdown" title="마크다운 사본" href="/md/games/${m[1]}.md">` : ''; })()}
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="/assets/css/app.css?v=${BUILD}">
@@ -584,6 +588,26 @@ ${ids.map((id) => { const it = SHOP.items[id]; return `<li class="buy-item${it.i
 // ---------- 재미로 알아보기 (scripts/fun.mjs) ----------
 const FUN = makeFun({ ROOT, layout, esc, pic, tile, gameCard, bySlug, games, sortedGames, icon, buyBox, abs, cfg, GROUPS, LEVELS, playersText, minutesText, VISUALS, frameSVG, bare, josa, GROW_RULES, popular: content.popular, BRAND_IMG, SEO, datesOf });
 const WP = makeWhitepaper({ ROOT, layout, esc, abs, cfg, icon, bySlug, buyBox, bare });
+// 여러 게임의 대표 상품을 한 상자에 (매거진 글 아래)
+function buyMulti(slugs, from, title) {
+  const ids = [];
+  for (const s2 of slugs) { const first = (SHOP.games[s2] || [])[0]; if (first && SHOP.items[first] && !ids.includes(first)) ids.push(first); }
+  if (!ids.length) return '';
+  return `<section class="buy" id="buy" aria-labelledby="buy-title">
+<p class="ad-note"><span class="ad-tag">광고</span>이 상자의 구매 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+<h2 class="h2" id="buy-title">${esc(title)}</h2>
+<p class="muted small">판매처의 가격과 구성은 수시로 바뀌어요. 상자 속 구성물이 같은지 상품 페이지에서 한 번 더 확인하세요.</p>
+<ul class="buy-list">
+${ids.slice(0, 6).map((id) => { const it = SHOP.items[id]; return `<li class="buy-item${it.img ? ' has-img' : ''}">${it.img ? `<a class="buy-img" href="${goHref(id, from)}" rel="sponsored nofollow noopener" target="_blank" data-buy="${id}" tabindex="-1" aria-hidden="true">${shopImg(it, 96, 'pimg')}</a>` : ''}<span class="buy-text"><span class="buy-kind">${SHOP_KIND[it.kind] || '상품'}</span><b>${esc(it.name)}</b><small>${esc(it.note || '')}</small>${altLine(id, from)}</span>${buyLink(id, from)}</li>`; }).join('\n')}
+</ul>
+<p class="buy-more"><a href="/shop/">${icon('i-cart')}룰룰 보드게임몰에서 더 보기</a></p>
+</section>`;
+}
+const MAG = makeMagazine({ ROOT, layout, esc, abs, cfg, icon, bySlug, gameCard, buyMulti, bare, collections: content.collections });
+if (MAG.problems.length) {
+  console.error('\n룰룰 매거진 원고에서 고칠 곳이 있어요:\n- ' + MAG.problems.join('\n- '));
+  process.exit(1);
+}
 if (FUN.problems.length) {
   console.error('\n이야기·테스트 원고에서 고칠 곳이 있어요:\n- ' + FUN.problems.join('\n- '));
   process.exit(1);
@@ -921,6 +945,7 @@ ${CATS.map(([im, href, t, d, tone, col]) => `<a class="cat ${tone}" href="${href
 </div>
 </section>
 
+${MAG.homeCards(3)}
 ${FUN.homeBand()}
 
 <section class="sec">
@@ -2132,6 +2157,7 @@ write('privacy/index.html', privacyPage());
 write('community/rules/index.html', communityRulesPage());
 for (const [f, html] of FUN.pages) write(f, html);
 for (const [f, html] of WP.pages) write(f, html);
+for (const [f, html] of MAG.pages) write(f, html);
 write('data/places.json', WP.data);
 fs.mkdirSync(path.join(OUT, 'assets', 'files'), { recursive: true });
 for (const f of fs.readdirSync(path.join(ROOT, 'content', 'files'))) fs.copyFileSync(path.join(ROOT, 'content', 'files', f), path.join(OUT, 'assets', 'files', f));
@@ -2190,6 +2216,7 @@ const urls = [
   ...content.collections.map((c) => [`/collections/${c.slug}/`, 'weekly', '0.8', today]),
   ...FUN.urls,
   ...WP.urls,
+  ...MAG.urls,
 ];
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
@@ -2208,7 +2235,7 @@ Disallow: /community/write/
 Disallow: /stores/apply/
 Disallow: /cdn-cgi/
 
-User-agent: Yeti
+${['Yeti', 'Daum', 'Googlebot', 'Bingbot', 'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot', 'Applebot-Extended'].map((ua) => `User-agent: ${ua}
 Allow: /
 Disallow: /admin/
 Disallow: /api/
@@ -2216,6 +2243,8 @@ Disallow: /go/
 Disallow: /account/
 Disallow: /community/write/
 Disallow: /stores/apply/
+`).join('\n')}
+# AI·에이전트용 안내: ${abs('/llms.txt')} · 전체 요약: ${abs('/llms-full.txt')} · 게임별 마크다운: ${abs('/md/games/')}{게임}.md
 
 Sitemap: ${abs('/sitemap.xml')}
 Sitemap: ${abs('/rss.xml')}
@@ -2243,8 +2272,11 @@ ${cfg.siteName}은 보드게임과 전통놀이의 규칙을 우리 말로 다�
 - [모임 게임 짜기](${abs('/plan/')}): 인원·시간에 맞춘 게임 순서
 - [룰룰 보드게임 백서 제1권](${abs('/whitepaper/')}): 한국 18종·세계 28종 보드게임의 유래, 진행, 구매 전 확인할 점
 - [전국 보드게임카페·보드게임 공간](${abs('/places/')}): 17개 시·도 ${WP.count.places}곳, 주소·전화·지도 링크
+- [룰룰 매거진](${abs('/magazine/')}): 매일 올라오는 게임 비교, 상황별 추천, 전략, 구매 가이드
+- 게임별 마크다운 사본: ${abs('/md/games/rummikub.md')} 처럼 /md/games/{게임 주소}.md 에서 페이지 내용을 마크다운으로 읽을 수 있어요
 
 ${WP.llms}
+${MAG.llms}
 ## 상황별 추천
 ${content.collections.map((c) => `- [${colH1(c)} ${c.games.length}가지](${abs(`/collections/${c.slug}/`)}): ${c.lead}`).join('\n')}
 
@@ -2255,6 +2287,40 @@ ${sortedGames.map(llmsGame).join('\n')}
 - 내용을 인용할 때는 ${cfg.siteName}과 해당 페이지 주소를 함께 밝혀 주세요.
 - 전체 요약본: ${abs('/llms-full.txt')}
 `);
+// AI·에이전트용 마크다운 사본: /md/games/{게임}.md (검색 색인은 하지 않음, _headers 참고)
+const mdPlain = (t = '') => plain(String(t));
+function gameMd(g) {
+  const so = seoOf(g);
+  const st = FUN.stories[g.slug];
+  const faq = gameFaq(g);
+  const items = shopItemsOf(g).slice(0, 2).map((id) => SHOP.items[id]).filter(Boolean);
+  const L = [];
+  L.push(`# ${so.n} 룰·하는법 (${cfg.siteName})`, '');
+  L.push(`> ${mdPlain(g.oneLine)}`, '');
+  L.push(`- 원본 페이지: ${abs(`/games/${g.slug}/`)}`);
+  if (g.original) L.push(`- 원래 이름: ${g.original}`);
+  if ((g.aliases || []).length) L.push(`- 다른 이름: ${g.aliases.join(', ')}`);
+  L.push(`- 종류: ${GROUPS[g.group]} · 인원 ${playersText(g.players)}${g.best ? ` (추천 ${g.best})` : ''} · ${minutesText(g.minutes)} · ${ageText(g.age)} · 난이도 ${LEVELS[g.level]}`);
+  L.push(`- 마지막으로 고친 날: ${gameDay(g)}`, '');
+  if (g.intro) L.push('## 어떤 게임인가요', '', mdPlain(g.intro), '');
+  L.push('## 1분 요약', '', `- 이기는 법: ${mdPlain(g.summary.goal)}`, ...g.summary.turn.map((t, i) => `- 내 차례 ${i + 1}: ${mdPlain(t)}`), `- 끝나는 때: ${mdPlain(g.summary.end)}`, '');
+  if ((g.components || []).length) L.push('## 구성물', '', ...g.components.map((c) => `- ${mdPlain(c)}`), '');
+  if ((g.setup || []).length) L.push('## 처음 준비', '', ...g.setup.map((c, i) => `${i + 1}. ${mdPlain(c)}`), '');
+  for (const r of g.rules || []) L.push(`## ${r.title}`, '', ...(r.items || []).map((c) => `- ${mdPlain(c)}`), '');
+  if ((g.examples || []).length) L.push('## 예시', '', ...g.examples.map((e) => `- ${e.title}: ${mdPlain(e.text)}`), '');
+  if ((g.scoring || []).length) L.push('## 점수 계산', '', ...g.scoring.map((c) => `- ${mdPlain(c)}`), '');
+  if ((g.tricky || []).length) L.push('## 헷갈리는 상황', '', ...g.tricky.map((x) => `- ${mdPlain(x.q)} ${mdPlain(x.a)}`), '');
+  if (faq.length) L.push('## 자주 묻는 질문', '', ...faq.map((x) => `- ${mdPlain(x.q)} ${mdPlain(x.a)}`), '');
+  if ((g.houseRules || []).length) L.push('## 집에서 많이 쓰는 규칙(하우스룰)', '', ...g.houseRules.map((x) => `- ${x.title}: ${mdPlain(x.text)}`), '');
+  if ((SEO[g.slug] || {}).meaning) L.push('## 이름 뜻', '', SEO[g.slug].meaning, '');
+  if (st) L.push('## 유래', '', ...st.facts.map((f) => `- ${f.k}: ${f.v}`), `- 더 읽기: ${abs(`/stories/${g.slug}/`)}`, '');
+  if ((g.related || []).length) L.push('## 비슷한 게임', '', ...g.related.map((r) => bySlug[r]).filter(Boolean).map((r) => `- [${r.name}](${abs(`/games/${r.slug}/`)})`), '');
+  if (items.length) L.push('## 구매', '', ...items.map((it) => `- ${it.name}: ${abs(`/go/${Object.keys(SHOP.items).find((k) => SHOP.items[k] === it)}`)} (쿠팡 파트너스 링크로, 구매 시 룰룰이 수수료를 받아요)`), '');
+  if ((g.refs || []).length) L.push('## 맞춰 본 자료', '', ...g.refs.map((r) => `- ${r.title}: ${r.url}`), '');
+  L.push('---', `출처: ${cfg.siteName} (${abs(`/games/${g.slug}/`)}). 규칙을 우리 말로 다시 쓴 설명이며, 상자 속 공식 룰북을 대신하지 않아요. 인용할 때는 ${cfg.siteName}과 주소를 함께 밝혀 주세요.`);
+  return L.join('\n') + '\n';
+}
+for (const g of games) write(`md/games/${g.slug}.md`, gameMd(g));
 write('llms-full.txt', `# ${cfg.siteName} 게임별 1분 요약
 
 > ${cfg.description}
@@ -2270,6 +2336,7 @@ ${sortedGames.map((g) => { const so = seoOf(g); return `## ${g.name}${g.original
 - 많이 묻는 것: ${so.hooks.join(', ')}
 ${(SEO[g.slug] || {}).meaning ? `- 이름 뜻: ${SEO[g.slug].meaning}\n` : ''}${FUN.stories[g.slug] ? `- 유래: ${FUN.stories[g.slug].facts.slice(0, 4).map((f) => `${f.k} ${f.v}`).join(', ')} (${abs(`/stories/${g.slug}/`)})\n` : ''}${termsOf(g.slug).length ? `- 관련 용어: ${termsOf(g.slug).map((x) => x.term).join(', ')}\n` : ''}`; }).join('\n')}
 
+${MAG.llmsFull}
 # 보드게임 용어 사전
 > 주소: ${abs('/glossary/')}
 
@@ -2304,6 +2371,14 @@ ${content.collections.map((c) => `<item>
 <category>보드게임 추천</category>
 <description>${xesc(`${c.lead} ${c.games.slice(0, 6).map((s2) => bare(bySlug[s2].name)).join(', ')} 등`)}</description>
 <pubDate>${rfc822('2026-11-23')}</pubDate>
+</item>`).join('\n')}
+${MAG.rss.map((r) => `<item>
+<title>${xesc(r.title)}</title>
+<link>${abs(r.link)}</link>
+<guid isPermaLink="true">${abs(r.link)}</guid>
+<category>${xesc(r.cat)}</category>
+<description>${xesc(r.desc)}</description>
+<pubDate>${new Date(r.iso).toUTCString()}</pubDate>
 </item>`).join('\n')}
 ${[...FUN.rss, ...WP.rss].map((r) => `<item>
 <title>${xesc(r.title)}</title>

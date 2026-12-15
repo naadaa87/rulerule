@@ -178,6 +178,14 @@
 
 ---
 
+### 룰룰 매거진과 AI용 마크다운 (2026.12)
+
+- 룰룰 매거진 `/magazine/`: 게임 비교, 상황별 추천, 이기는 전략, 룰 해설, 구매 가이드, 모임 진행, 아이와 보드게임, 전통놀이, 역사·문화, 보드게임 소식 10갈래. 글 하나는 `content/magazine/YYYY-MM-DD-글주소.json`, 규칙·칸 설명·주제 목록은 `content/magazine-plan.json`. 발행 시각(`date`·`time`, 한국 시간)이 지나야 빌드에 들어가요(미리 보기: `MAG_PREVIEW=1 npm run build`).
+- 글 아래에는 `games`에 적은 게임의 하는법 카드와 쿠팡 구매 상자(구매 버튼 `?from=mag-글주소`로 클릭 위치 기록)가 자동으로 붙어요. 처음 화면 ‘오늘의 보드게임 읽을거리’, 메뉴 ‘매거진’, RSS 맨 앞(최근 60편), llms.txt·llms-full.txt, 사이트맵에 자동으로 들어가요. BlogPosting·FAQPage·BreadcrumbList 구조화 데이터.
+- 매일 오후 8~9시 사이 무작위 시각에 Claude 예약 작업이 주제를 고르고 자료를 확인해 글을 쓰고 올려요. 도구: `node scripts/mag-status.mjs`(최근 글·다음 분류·남은 주제), `node scripts/seo-check.mjs`(빌드 뒤 제목·설명 겹침, H1, 구조화 데이터 점검).
+- AI·에이전트용 마크다운 사본: `/md/games/{게임}.md`(게임 페이지 전체를 마크다운으로, 검색 색인은 `X-Robots-Tag: noindex`). 게임 페이지 머리에 `<link rel="alternate" type="text/markdown">`, llms.txt에 안내.
+- robots.txt에 네이버(Yeti), 다음(Daum), 구글, 빙, GPTBot·OAI-SearchBot·ChatGPT-User, ClaudeBot·Claude-SearchBot·Claude-User, PerplexityBot, Google-Extended, Applebot을 이름으로 허용(관리·계정·구매 이동 경로는 막음).
+
 ### 검색 노출 (네이버, 구글, 다음, 빙, AI 검색)
 
 **검색어 설계**
