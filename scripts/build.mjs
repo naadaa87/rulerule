@@ -402,6 +402,11 @@ function reportDialog() {
 </dialog>`;
 }
 
+// 쿠팡 파트너스 대가성 문구: 구매 링크가 하나라도 있는 페이지는 본문 맨 위(제목 위)에 눈에 띄게 표시
+// (쿠팡 파트너스 최종 승인 기준: 게시물 최상단 또는 제목, 본문과 구별되게, 조건부 표현 없이)
+const AD_RE = /href="\/go\/|link\.coupang\.com|coupa\.ng/;
+const AD_TEXT = '이 게시물은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.';
+const AD_TOP = `<div class="ad-top" role="note"><div class="wrap"><p><span class="ad-tag">광고</span>${AD_TEXT}</p></div></div>\n`;
 function layout({ title, description, path: p, body, scripts = [], noindex = false, jsonld = null, bodyClass = '', keywords = [], ogImage = '', ogType = 'website', published = '', modified = '' }) {
   const url = abs(p);
   const ld = jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>` : '';
@@ -449,7 +454,7 @@ ${SPRITE}
 <a class="skip" href="#main">본문으로 건너뛰기</a>
 ${header(p)}
 <main id="main">
-${body}
+${AD_RE.test(body) ? AD_TOP : ''}${body}
 </main>
 ${footer()}
 ${tabbar(p)}
@@ -574,7 +579,7 @@ function buyBox(g) {
   if (!ids.length) return '';
   const n = bare(g.name);
   return `<section class="buy" id="buy" aria-labelledby="buy-title">
-<p class="ad-note"><span class="ad-tag">광고</span>이 상자의 구매 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+<p class="ad-note"><span class="ad-tag">광고</span>${AD_TEXT}</p>
 <h2 class="h2" id="buy-title">${esc(n)} 구매하기</h2>
 <p class="muted small">판매처의 가격과 구성은 수시로 바뀌어요. 상자 속 구성물이 이 설명과 같은지 상품 페이지에서 한 번 더 확인하세요.</p>
 <ul class="buy-list">
@@ -594,7 +599,7 @@ function buyMulti(slugs, from, title) {
   for (const s2 of slugs) { const first = (SHOP.games[s2] || [])[0]; if (first && SHOP.items[first] && !ids.includes(first)) ids.push(first); }
   if (!ids.length) return '';
   return `<section class="buy" id="buy" aria-labelledby="buy-title">
-<p class="ad-note"><span class="ad-tag">광고</span>이 상자의 구매 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
+<p class="ad-note"><span class="ad-tag">광고</span>${AD_TEXT}</p>
 <h2 class="h2" id="buy-title">${esc(title)}</h2>
 <p class="muted small">판매처의 가격과 구성은 수시로 바뀌어요. 상자 속 구성물이 같은지 상품 페이지에서 한 번 더 확인하세요.</p>
 <ul class="buy-list">
@@ -1175,7 +1180,7 @@ ${COL_ART[c.slug] ? pic(COL_ART[c.slug], '', `page-art${/^(scene-strategy|ico-)/
 </section>
 <section class="wrap rec-page">
 ${(c.how || []).length ? `<div class="rec-how"><h2 class="h3">${esc(h1.replace(/ 추천$/, ''))}, 이렇게 고르세요</h2><ul class="list">${c.how.map((t) => `<li>${fmt(t)}</li>`).join('')}</ul></div>` : ''}
-${hasBuy ? '<p class="ad-note"><span class="ad-tag">광고</span>이 페이지의 구매 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>' : ''}
+${hasBuy ? `<p class="ad-note"><span class="ad-tag">광고</span>${AD_TEXT}</p>` : ''}
 ${sections.map((sec) => `${sec.title ? `<h2 class="h2 rec-sec">${esc(sec.title)} ${esc(h1.replace(/ 추천$/, ''))}</h2>` : `<h2 class="sr">${esc(h1)} 목록</h2>`}
 <ol class="rec-list">${sec.list.map((g, i) => recItem(g, i, from)).join('\n')}</ol>`).join('\n')}
 <h2 class="h2" id="compare">${esc(h1)} 한눈에 비교</h2>
@@ -1604,7 +1609,6 @@ function shopPage() {
 <div class="wrap page-head-grid">
 <div>
 <h1 class="page-title">룰룰 보드게임몰</h1>
-<p class="ad-note ad-note-top"><span class="ad-tag">광고</span>이 페이지의 구매 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</p>
 <p class="page-lead">처음 사는 보드게임부터 둘이서, 아이와, 여럿이 모였을 때 하기 좋은 게임과 용품을 골라 두었어요. 모두 ${cfg.siteName}에 하는 법이 정리된 게임이라, 사기 전에 어떤 게임인지 먼저 확인할 수 있어요.</p>
 </div>
 ${pic('scene-shelf', '보드게임이 가득 꽂힌 선반', 'page-art', true)}
@@ -2295,7 +2299,7 @@ function gameMd(g) {
   const faq = gameFaq(g);
   const items = shopItemsOf(g).slice(0, 2).map((id) => SHOP.items[id]).filter(Boolean);
   const L = [];
-  L.push(`# ${so.n} 룰·하는법 (${cfg.siteName})`, '');
+  L.push(`# ${so.n} 룰·하는법 (${cfg.siteName})`, '', `> [광고] ${AD_TEXT}`, '');
   L.push(`> ${mdPlain(g.oneLine)}`, '');
   L.push(`- 원본 페이지: ${abs(`/games/${g.slug}/`)}`);
   if (g.original) L.push(`- 원래 이름: ${g.original}`);

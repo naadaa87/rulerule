@@ -2599,3 +2599,10 @@ button.poll-opt:hover { border-color: var(--navy); }
 .mg-nav a.next { grid-column: 2; text-align: right; }
 .mg-home .sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .mg-note { margin-top: 26px; }
+
+/* 쿠팡 파트너스 대가성 문구: 본문과 구별되게, 눈에 띄는 색과 본문보다 큰 글자 */
+.ad-top { background: var(--coral-tint); border-bottom: 1.5px solid #f6c3ba; }
+.ad-top p { margin: 0; padding: 11px 0; display: flex; gap: 8px; align-items: flex-start; font-size: 16.5px; font-weight: 800; line-height: 1.5; color: var(--coral-dark); }
+.ad-top .ad-tag, .ad-note .ad-tag { border-color: var(--coral-dark); color: #fff; background: var(--coral-dark); }
+.ad-note { font-size: 15px; font-weight: 700; color: var(--coral-dark); }
+@media (max-width: 560px) { .ad-top p { font-size: 15.5px; } }
